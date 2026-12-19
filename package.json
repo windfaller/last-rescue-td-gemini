@@ -1,0 +1,11 @@
+{
+  "name": "street-viper-td",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenStreetMap Cyber-Neon Snake + Tower Defense Web MVP",
+  "scripts": {
+    "test": "node scripts/verify-engine.mjs",
+    "build": "node scripts/build-singlefile.mjs"
+  }
+}

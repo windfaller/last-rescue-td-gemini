@@ -1,0 +1,5567 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>街區救援長龍 Last Rescue TD — 衛星空照 × 救人長龍 × 塔防</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101826'/%3E%3Ccircle cx='11' cy='16' r='3.5' fill='%23ffffff'/%3E%3Ccircle cx='18' cy='16' r='2.5' fill='%23ffffff'/%3E%3Ccircle cx='24' cy='16' r='2' fill='%23ffffff'/%3E%3Ccircle cx='24' cy='8' r='4' fill='%23ff2e4c'/%3E%3C/svg%3E" />
+  <meta name="description" content="致敬 PS3《The Last Guy》的真實衛星空照圖救人長龍＋塔防遊戲：在西門町、信義區與全球 OpenStreetMap 街區穿梭，帶領數百名白色光點市民閃避紅光巨怪並於屋頂部署防線。" />
+  <style>
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg-deep: #060a12;
+  --panel-bg: rgba(9, 16, 29, 0.88);
+  --panel-solid: #0b1424;
+  --panel-border: rgba(56, 189, 248, 0.24);
+  --text-main: #e6f3ff;
+  --text-muted: #8aa4c2;
+  --cyan: #00f0ff;
+  --emerald: #00e68a;
+  --amber: #ffb020;
+  --crimson: #ff4757;
+  --pink: #ff4d8d;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', 'Noto Sans TC', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.app-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-deep);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* --- Top Tactical HUD --- */
+.hud-top {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 10;
+  flex-wrap: wrap;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+  flex-wrap: wrap;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.brand-btn {
+  cursor: pointer;
+  color: var(--text-main);
+  font: inherit;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.brand-btn:hover {
+  border-color: var(--cyan);
+  transform: translateY(-1px);
+}
+
+.map-name {
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+  color: #f0faff;
+}
+
+.map-badge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 240, 255, 0.14);
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.stat-label {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.stat-val {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-val.money { color: var(--emerald); }
+.stat-val.cargo { color: var(--amber); }
+.stat-val.hp { color: #ff6b81; }
+.stat-val.wave { color: var(--cyan); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  color: var(--text-main);
+  font: 600 12px/1 var(--ui, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: rgba(16, 30, 52, 0.96);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn[hidden] {
+  display: none;
+}
+
+.btn-primary {
+  background: rgba(0, 240, 255, 0.16);
+  border-color: rgba(0, 240, 255, 0.55);
+  color: #cffafe;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: rgba(0, 240, 255, 0.28);
+}
+
+.btn-emerald {
+  background: rgba(0, 230, 138, 0.16);
+  border-color: rgba(0, 230, 138, 0.55);
+  color: #a7f3d0;
+}
+
+.btn-danger {
+  background: rgba(255, 71, 87, 0.14);
+  border-color: rgba(255, 71, 87, 0.5);
+  color: #fecdd3;
+}
+
+.btn.active-toggle {
+  background: rgba(0, 240, 255, 0.24);
+  border-color: var(--cyan);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+}
+
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+  background: var(--cyan);
+  box-shadow: 0 0 6px var(--cyan);
+}
+
+.status-dot.prep {
+  background: var(--emerald);
+  box-shadow: 0 0 6px var(--emerald);
+}
+
+.status-dot.active {
+  background: var(--crimson);
+  box-shadow: 0 0 8px var(--crimson);
+  animation: pulseDot 0.9s infinite alternate;
+}
+
+@keyframes pulseDot {
+  from { opacity: 0.45; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1.2); }
+}
+
+.game-toast {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 99px;
+  background: rgba(8, 17, 32, 0.94);
+  border: 1px solid rgba(0, 240, 255, 0.55);
+  color: #e6f6ff;
+  font: 700 12.5px/1.2 var(--font-ui);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+  z-index: 15;
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-toast[hidden] {
+  display: none;
+}
+
+.game-toast.danger {
+  border-color: rgba(255, 71, 87, 0.8);
+  color: #fecdd3;
+  background: rgba(42, 10, 18, 0.94);
+}
+
+.game-toast.success {
+  border-color: rgba(0, 230, 138, 0.8);
+  color: #bbf7d0;
+  background: rgba(8, 32, 24, 0.94);
+}
+
+/* --- Interactive Tutorial Mission Card --- */
+.tutorial-card {
+  position: absolute;
+  top: 64px;
+  left: 12px;
+  width: min(345px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(8, 17, 32, 0.92);
+  border: 1px solid rgba(0, 240, 255, 0.5);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.tutorial-card[hidden] {
+  display: none;
+}
+
+.tut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tut-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(0, 240, 255, 0.16);
+  color: var(--cyan);
+  letter-spacing: 0.03em;
+}
+
+.tut-dots {
+  display: flex;
+  gap: 5px;
+  margin-right: auto;
+}
+
+.tut-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.tut-dot.done {
+  background: var(--emerald);
+}
+
+.tut-dot.active {
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+}
+
+.tut-skip {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 11.5px var(--font-ui);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.tut-skip:hover {
+  color: var(--text-main);
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.tut-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #f0faff;
+}
+
+.tut-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.tut-body kbd,
+.tut-tips kbd {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0faff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.tut-tips {
+  margin: 2px 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tut-tips[hidden] {
+  display: none;
+}
+
+.tut-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(56, 189, 248, 0.15);
+}
+
+.tut-progress {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--emerald);
+  font-family: var(--font-mono);
+}
+
+/* --- Bottom Action Dock --- */
+.hud-bottom {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.dock-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.turbo-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  backdrop-filter: blur(8px);
+  width: 225px;
+}
+
+.turbo-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.turbo-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #00f0ff, #00e68a);
+  transition: width 0.06s linear;
+}
+
+.controls-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: rgba(6, 11, 22, 0.78);
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.14);
+}
+
+.controls-hint kbd {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0faff;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.dock-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.inspector-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: rgba(11, 22, 40, 0.94);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.inspector-bar[hidden] {
+  display: none;
+}
+
+.tower-dock {
+  display: flex;
+  gap: 7px;
+  padding: 6px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+}
+
+.tower-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 126px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 25, 44, 0.78);
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
+}
+
+.tower-card:hover {
+  border-color: rgba(0, 240, 255, 0.55);
+  transform: translateY(-1px);
+}
+
+.tower-card.active {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.14);
+}
+
+.tower-card.cant-afford {
+  opacity: 0.55;
+}
+
+.tower-card-top {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tower-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.tower-key {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.tower-title {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.tower-cost {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--emerald);
+  font-weight: 700;
+}
+
+.tower-desc {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Mobile touch steering pad (only shown on touch / narrow screens or toggled) */
+.touch-pad {
+  display: none;
+  pointer-events: auto;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 42px);
+  gap: 4px;
+}
+
+.touch-pad.visible {
+  display: grid;
+}
+
+.pad-btn {
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.pad-btn:active {
+  background: rgba(0, 240, 255, 0.3);
+}
+
+/* --- Native Modal Dialogs (Modern Web Guidance compliant) --- */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px;
+  background: #091222;
+  color: var(--text-main);
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog::backdrop {
+  background: rgba(3, 7, 15, 0.72);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.dlg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+}
+
+.dlg-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+}
+
+.dlg-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tab-strip {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.15);
+  padding-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.tab-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(15, 25, 44, 0.7);
+  color: var(--text-muted);
+  font: 600 12.5px var(--font-ui);
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: rgba(0, 240, 255, 0.16);
+  border-color: rgba(0, 240, 255, 0.5);
+  color: #e0faff;
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: rgba(13, 23, 40, 0.9);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.preset-card:hover {
+  border-color: var(--cyan);
+  transform: translateY(-2px);
+}
+
+.preset-card.current {
+  border-color: var(--emerald);
+  background: rgba(0, 230, 138, 0.08);
+}
+
+.preset-title {
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.preset-sub {
+  font-size: 11.5px;
+  color: var(--cyan);
+}
+
+.preset-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.field-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.input-box,
+.textarea-box {
+  flex: 1;
+  min-width: 140px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: #060c18;
+  color: var(--text-main);
+  font: 13px var(--font-ui);
+}
+
+.textarea-box {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  min-height: 110px;
+  resize: vertical;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-btn {
+  padding: 5px 9px;
+  border-radius: 99px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(15, 25, 44, 0.85);
+  color: #bae6fd;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chip-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.14);
+}
+
+.status-banner {
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  color: #cffafe;
+}
+
+.status-banner.error {
+  background: rgba(255, 71, 87, 0.12);
+  border-color: rgba(255, 71, 87, 0.45);
+  color: #fecdd3;
+}
+
+.result-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.result-stat {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(15, 25, 44, 0.8);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+}
+
+@media (max-width: 780px) {
+  .controls-hint {
+    display: none;
+  }
+  .turbo-box {
+    width: 145px;
+  }
+  .tower-card {
+    min-width: 78px;
+    padding: 6px 7px;
+  }
+  .tower-desc {
+    display: none;
+  }
+  .touch-pad {
+    display: grid;
+  }
+}
+
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <canvas id="game-canvas" aria-label="真實衛星空照街區救援與塔防畫布"></canvas>
+
+    <!-- Top Tactical HUD -->
+    <header class="hud-top">
+      <div class="hud-group">
+        <button id="btn-open-maps" type="button" class="hud-pill brand-btn" title="切換台灣精選地標或動態載入全球 OSM 地圖">
+          <span class="map-name" id="hud-map-name">西門町 Ximending</span>
+          <span class="map-badge">切換 / OSM 載入 ▾</span>
+        </button>
+
+        <div class="hud-pill">
+          <div class="stat-item">
+            <span class="stat-label">安全區 HP</span>
+            <span class="stat-val hp" id="hud-hp">20 / 20</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">防禦資金</span>
+            <span class="stat-val money" id="hud-money">$120</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">跟隨人龍</span>
+            <span class="stat-val" id="hud-line" style="color: #ffffff;">0 人</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">累計救出</span>
+            <span class="stat-val cargo" id="hud-rescued">0 人</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label"><span id="hud-wave-dot" class="status-dot"></span>怪物波次</span>
+            <span class="stat-val wave" id="hud-wave">新手教學中</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-next-wave" type="button" class="btn btn-emerald">⚡ 立即迎擊</button>
+        <button id="btn-speed" type="button" class="btn" title="切換遊戲倍速 (1x / 1.5x / 2x) [F]">1x</button>
+        <button id="btn-thermal" type="button" class="btn" title="鎖定/關閉熱像儀掃描 [Space / T]">📡 熱像</button>
+        <button id="btn-sat-toggle" type="button" class="btn active-toggle" title="切換 Esri 實景衛星圖磚與離線航照圖層">🛰 衛星</button>
+        <button id="btn-cam-mode" type="button" class="btn" title="切換全區俯視 / 跟隨主角 [C]">全區 [C]</button>
+        <button id="btn-pause" type="button" class="btn" title="暫停 / 繼續 [P]">暫停</button>
+        <button id="btn-mute" type="button" class="btn" title="開關音效 [M]">🔊</button>
+        <button id="btn-help" type="button" class="btn btn-primary" title="玩法與操作說明">? 教學</button>
+      </div>
+    </header>
+
+    <!-- Dynamic Event Toast Banner -->
+    <div id="game-toast" class="game-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Interactive Onboarding Tutorial Card (non-blocking, top-left safe zone) -->
+    <aside id="tutorial-banner" class="tutorial-card" aria-live="polite" hidden>
+      <div class="tut-head">
+        <span id="tut-step-badge" class="tut-badge">新手教學 1 / 4</span>
+        <div class="tut-dots" id="tut-dots" aria-hidden="true">
+          <span class="tut-dot active"></span>
+          <span class="tut-dot"></span>
+          <span class="tut-dot"></span>
+          <span class="tut-dot"></span>
+        </div>
+        <button id="btn-tut-skip" type="button" class="tut-skip">略過</button>
+      </div>
+      <div id="tut-title" class="tut-title">步驟 1：貼近或繞行大樓救出 10 名市民</div>
+      <p id="tut-body" class="tut-body">用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵自由穿梭街道，貼近發光大樓拉出白色光點市民；<strong>繞完整棟大樓</strong>更可秒救全棟！</p>
+      <ul id="tut-tips" class="tut-tips" hidden>
+        <li><strong>🔴 閃避發紅光的巨怪：</strong>人龍若被巨怪截斷，尾段市民會四散（不會直接輸），繞回去可重新收攏！</li>
+        <li><strong>🏃 Shift 衝刺收束人龍：</strong>按住 <kbd>Shift</kbd> 或右鍵能加速並收緊長龍隊形，從巨怪與大樓縫隙間穿過。</li>
+        <li><strong>📡 Space 熱像儀掃描：</strong>按住 <kbd>Space</kbd> 瞬間看穿每棟大樓內的受困人數與紅光巨怪位置！</li>
+      </ul>
+      <div class="tut-foot">
+        <span id="tut-progress" class="tut-progress">進度：0 / 10 人加入人龍</span>
+        <button id="btn-tut-launch" type="button" class="btn btn-emerald" hidden>🚀 開始第 1 波！</button>
+      </div>
+    </aside>
+
+    <!-- Bottom Action Dock -->
+    <section class="hud-bottom" aria-label="操作與防禦塔列">
+      <div class="dock-left">
+        <div class="turbo-box">
+          <span class="stat-label">SPRINT</span>
+          <div class="turbo-track"><div id="turbo-fill" class="turbo-fill"></div></div>
+          <span id="hud-trapped" class="stat-label" style="color: var(--amber);">待救 --</span>
+        </div>
+        <div class="controls-hint">
+          <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 自由跑動 · <kbd>Shift</kbd> 衝刺收束人龍 · <kbd>Space</kbd> 熱像儀 · <kbd>左鍵</kbd> 點屋頂蓋塔
+        </div>
+      </div>
+
+      <div class="dock-center">
+        <div id="tower-inspector" class="inspector-bar" hidden>
+          <span id="insp-title" style="font-weight: 700; font-size: 13px;">聲波壓制塔 LV.1</span>
+          <span id="insp-stats" style="font-size: 11.5px; color: var(--text-muted);">射程 125 · 傷害 22</span>
+          <button id="btn-upgrade" type="button" class="btn btn-primary">升級 [U]</button>
+          <button id="btn-sell" type="button" class="btn btn-danger">拆除 [X]</button>
+        </div>
+
+        <div id="tower-dock" class="tower-dock" role="toolbar" aria-label="選擇屋頂防禦塔類型"></div>
+      </div>
+
+      <!-- Compact Touch D-Pad for Mobile / Narrow Viewports -->
+      <div id="touch-pad" class="touch-pad" aria-label="觸控方向鍵">
+        <div></div>
+        <button type="button" class="pad-btn" data-dir="up" aria-label="向北">▲</button>
+        <div></div>
+        <button type="button" class="pad-btn" data-dir="left" aria-label="向西">◀</button>
+        <button type="button" class="pad-btn" data-dir="sprint" aria-label="衝刺收束" style="color: var(--cyan); font-size: 11px;">⚡</button>
+        <button type="button" class="pad-btn" data-dir="right" aria-label="向東">▶</button>
+        <div></div>
+        <button type="button" class="pad-btn" data-dir="down" aria-label="向南">▼</button>
+        <div></div>
+      </div>
+    </section>
+
+    <!-- Native Modal: Landmark Selector & Live OpenStreetMap Dynamic Loader -->
+    <dialog id="map-dialog" closedby="any" aria-labelledby="map-dialog-title">
+      <div class="dlg-header">
+        <h1 id="map-dialog-title" class="dlg-title">選擇衛星空照街區 / 動態載入 OpenStreetMap</h1>
+        <form method="dialog">
+          <button type="submit" class="btn" value="close" aria-label="關閉視窗">✕</button>
+        </form>
+      </div>
+      <div class="dlg-body">
+        <div class="tab-strip" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="presets" role="tab" aria-selected="true">精選台灣地標（秒開）</button>
+          <button type="button" class="tab-btn" data-tab="live" role="tab" aria-selected="false">🌐 動態搜尋全球 OSM</button>
+          <button type="button" class="tab-btn" data-tab="json" role="tab" aria-selected="false">📥 匯入自訂 OSM JSON</button>
+        </div>
+
+        <div id="tab-presets">
+          <div id="preset-grid" class="preset-grid"></div>
+        </div>
+
+        <div id="tab-live" hidden style="display: none; flex-direction: column; gap: 12px;">
+          <p style="margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5;">
+            輸入任意真實地名或經緯度，自動對齊 <strong>Esri 實景衛星空照圖</strong> 並從 <strong>OpenStreetMap Overpass API</strong> 即時下載真實大樓與道路，立即開局救人！
+          </p>
+          <div class="field-row">
+            <input id="osm-search-input" type="search" class="input-box" placeholder="輸入地標或地址，例如：台北車站、士林夜市、Shibuya..." />
+            <button id="btn-osm-search" type="button" class="btn btn-primary">搜尋地點</button>
+          </div>
+          <div id="osm-search-results" class="chip-row"></div>
+
+          <div style="font-size: 11.5px; color: var(--text-muted);">快速座標範例：</div>
+          <div id="osm-quick-chips" class="chip-row"></div>
+
+          <div class="field-row">
+            <input id="osm-lat" type="number" step="0.0001" class="input-box" value="25.0478" aria-label="緯度" placeholder="緯度 Lat" />
+            <input id="osm-lon" type="number" step="0.0001" class="input-box" value="121.5170" aria-label="經度" placeholder="經度 Lon" />
+            <input id="osm-radius" type="number" min="250" max="700" step="20" class="input-box" value="420" aria-label="半徑公尺" placeholder="半徑 (m)" style="max-width: 110px;" />
+            <button id="btn-osm-fetch" type="button" class="btn btn-emerald">即時生成地圖</button>
+          </div>
+
+          <div id="osm-live-status" class="status-banner" hidden></div>
+        </div>
+
+        <div id="tab-json" hidden style="display: none; flex-direction: column; gap: 10px;">
+          <p style="margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5;">
+            若處於離線或受限網路環境，可從 <code>overpass-turbo.eu</code> 匯出 JSON 後貼上或上傳，即可即時編譯任意真實城市！
+          </p>
+          <div class="field-row">
+            <input id="custom-osm-name" type="text" class="input-box" value="自訂真實街區" placeholder="關卡名稱" />
+            <button id="btn-copy-overpass-ql" type="button" class="btn">複製 Overpass QL 語法</button>
+            <label class="btn" style="cursor: pointer;">
+              上傳 .json
+              <input id="custom-osm-file" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <textarea id="custom-osm-text" class="textarea-box" placeholder='貼上 OpenStreetMap Overpass JSON，例如 {"elements": [...]}'></textarea>
+          <div class="field-row" style="justify-content: flex-end;">
+            <button id="btn-load-custom-json" type="button" class="btn btn-emerald">編譯並進入街區</button>
+          </div>
+          <div id="osm-json-status" class="status-banner" hidden></div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Native Modal: Quick Tactical Guide -->
+    <dialog id="help-dialog" closedby="any" aria-labelledby="help-dialog-title">
+      <div class="dlg-header">
+        <h1 id="help-dialog-title" class="dlg-title">《街區救援長龍》作戰手冊（致敬 The Last Guy）</h1>
+        <form method="dialog">
+          <button type="submit" class="btn" value="close" aria-label="關閉">✕</button>
+        </form>
+      </div>
+      <div class="dlg-body" style="font-size: 13px; line-height: 1.65; color: #cbd5e1;">
+        <div><strong style="color: #ffffff;">1. 衛星空照自由跑動＋救人長龍：</strong>用 <kbd>WASD</kbd> / 方向鍵在真實大樓與圓環街道間 360° 自由移動。貼近受困大樓就會把市民拉出來排成一條發光的<strong>白色光點人龍</strong>緊跟在身後！</div>
+        <div><strong style="color: var(--cyan);">2. 包圍大樓秒救全棟：</strong>沿著一棟大樓外圍<strong>繞行一圈</strong>，可瞬間把整棟樓內數十名受困市民全部拉出來加入長龍！</div>
+        <div><strong style="color: var(--emerald);">3. 帶領長龍進安全區撤離變現：</strong>把長長的白色人龍帶進綠色<strong>安全撤離區</strong>（或自己建的 <strong>前線撤離站 [4]</strong>），市民將大量湧入撤離並轉化為防禦塔資金——人龍越長，倍率獎金越高（最高 ×3.0）！</div>
+        <div><strong style="color: var(--crimson);">4. 閃避發紅光的巨怪：</strong>街道與圓環上有發著強烈紅光的巨大怪物巡邏並於各波進攻安全區。人龍被巨怪截斷時，尾段市民會四散（可回頭重新救回，不會直接輸）；安全區 HP 歸零才會戰敗。</div>
+        <div><strong style="color: var(--amber);">5. 屋頂塔防壓制巨怪：</strong>左鍵點擊大樓屋頂（＋）直接蓋防禦塔（高樓享有射程加成），按 <kbd>Space</kbd> 開熱像儀、<kbd>Shift</kbd> 衝刺收緊隊形鑽過巨怪！</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap;">
+          <button id="btn-replay-tutorial" type="button" class="btn btn-emerald">🎓 重玩互動新手教學</button>
+          <form method="dialog" style="margin: 0;">
+            <button type="submit" class="btn btn-primary" autofocus>繼續救援！</button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Native Modal: Victory / Game Over -->
+    <dialog id="result-dialog" closedby="closerequest" aria-labelledby="result-title">
+      <div class="dlg-header">
+        <h1 id="result-title" class="dlg-title">街區救援戰報</h1>
+      </div>
+      <div class="dlg-body">
+        <p id="result-subtitle" style="margin: 0; color: var(--text-muted); font-size: 13.5px;"></p>
+        <div class="result-grid">
+          <div class="result-stat">
+            <div class="stat-label">累計救出市民</div>
+            <div id="res-rescued" class="stat-val" style="font-size: 20px; color: #ffffff;">0 人</div>
+          </div>
+          <div class="result-stat">
+            <div class="stat-label">最長白色人龍</div>
+            <div id="res-maxline" class="stat-val wave" style="font-size: 20px;">0 人</div>
+          </div>
+          <div class="result-stat">
+            <div class="stat-label">殲滅紅光巨怪</div>
+            <div id="res-kills" class="stat-val hp" style="font-size: 18px;">0 隻</div>
+          </div>
+          <div class="result-stat">
+            <div class="stat-label">包圍救援大樓</div>
+            <div id="res-encircles" class="stat-val cargo" style="font-size: 18px;">0 棟</div>
+          </div>
+        </div>
+        <p id="res-best" style="margin: 0; font-size: 12px; color: var(--cyan); font-family: var(--font-mono); text-align: center;"></p>
+        <div class="field-row" style="justify-content: flex-end; margin-top: 6px;">
+          <button id="btn-res-maps" type="button" class="btn">切換其他地標</button>
+          <button id="btn-res-endless" type="button" class="btn btn-emerald" hidden>進入無盡模式</button>
+          <button id="btn-res-restart" type="button" class="btn btn-primary" autofocus>再戰一局</button>
+        </div>
+      </div>
+    </dialog>
+  </main>
+
+  <script>
+(() => {
+  "use strict";
+
+  // === src/audio/sfx.js ===
+/**
+ * Zero-dependency Web Audio API procedural cyberpunk sound synthesizer.
+ * Gracefully handles muted state & autoplay unlock on first user interaction.
+ */
+
+class CyberSfx {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.lastShotAt = 0;
+  }
+
+  unlock() {
+    if (this.muted) return;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    return this.muted;
+  }
+
+  tone(freq, endFreq, duration, type = 'sine', gainPeak = 0.08, delay = 0) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  pickup(comboCount = 1) {
+    const base = 480 + Math.min(10, comboCount) * 55;
+    this.tone(base, base * 1.35, 0.11, 'triangle', 0.09);
+  }
+
+  bank(cars = 1) {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const count = Math.min(notes.length, Math.max(2, cars));
+    for (let i = 0; i < count; i++) {
+      this.tone(notes[i], notes[i] * 1.02, 0.14, 'sine', 0.09, i * 0.055);
+    }
+  }
+
+  blockSurge() {
+    this.tone(220, 880, 0.32, 'sawtooth', 0.08, 0);
+    this.tone(440, 1320, 0.28, 'triangle', 0.09, 0.06);
+  }
+
+  cargoBurst() {
+    this.tone(180, 42, 0.35, 'sawtooth', 0.14, 0);
+    this.tone(310, 68, 0.24, 'square', 0.08, 0.03);
+  }
+
+  build() {
+    this.tone(320, 640, 0.12, 'triangle', 0.09, 0);
+    this.tone(640, 960, 0.12, 'sine', 0.07, 0.06);
+  }
+
+  upgrade() {
+    this.tone(420, 840, 0.11, 'triangle', 0.08, 0);
+    this.tone(630, 1260, 0.15, 'sine', 0.08, 0.07);
+  }
+
+  shoot(kind) {
+    const now = performance.now();
+    if (now - this.lastShotAt < 55) return;
+    this.lastShotAt = now;
+    if (kind === 'railgun') {
+      this.tone(860, 190, 0.14, 'sawtooth', 0.055);
+    } else if (kind === 'tesla') {
+      this.tone(1200, 380, 0.09, 'square', 0.04);
+    } else {
+      this.tone(720, 320, 0.07, 'triangle', 0.04);
+    }
+  }
+
+  hqHit() {
+    this.tone(140, 52, 0.28, 'sawtooth', 0.14);
+  }
+
+  waveStart() {
+    this.tone(280, 420, 0.18, 'triangle', 0.08, 0);
+    this.tone(420, 560, 0.22, 'triangle', 0.08, 0.12);
+  }
+
+  thermalPing(on = true) {
+    if (on) {
+      this.tone(540, 1080, 0.12, 'sine', 0.06, 0);
+      this.tone(920, 1280, 0.09, 'triangle', 0.04, 0.04);
+    } else {
+      this.tone(680, 340, 0.09, 'sine', 0.05, 0);
+    }
+  }
+
+  uiClick() {
+    this.tone(620, 740, 0.045, 'triangle', 0.035, 0);
+  }
+}
+
+const sfx = new CyberSfx();
+
+
+  // === src/engine/config.js ===
+/**
+ * Tower definitions, giant red-glowing monster archetypes, and wave compositions
+ * for The Last Guy × Tower Defense gameplay.
+ */
+
+const TOWER_DEFS = {
+  pulse: {
+    id: 'pulse',
+    key: '1',
+    name: '聲波壓制塔',
+    shortName: '壓制塔',
+    cost: 60,
+    color: '#00f0ff',
+    desc: '高射速牽制・強緩速怪物',
+    stats: [
+      { range: 125, damage: 22, fireRate: 2.1, slow: 0.36, upgradeCost: 75 },
+      { range: 142, damage: 36, fireRate: 2.5, slow: 0.44, upgradeCost: 115 },
+      { range: 160, damage: 56, fireRate: 2.9, slow: 0.52, upgradeCost: 0 },
+    ],
+  },
+  railgun: {
+    id: 'railgun',
+    key: '2',
+    name: '高樓雷射砲',
+    shortName: '雷射砲',
+    cost: 110,
+    color: '#ff4d8d',
+    desc: '超長射程貫穿・專剋巨怪',
+    stats: [
+      { range: 195, damage: 52, fireRate: 0.72, pierce: 4, upgradeCost: 125 },
+      { range: 225, damage: 85, fireRate: 0.85, pierce: 6, upgradeCost: 180 },
+      { range: 260, damage: 132, fireRate: 1.0, pierce: 8, upgradeCost: 0 },
+    ],
+  },
+  tesla: {
+    id: 'tesla',
+    key: '3',
+    name: '電磁干擾塔',
+    shortName: '電磁塔',
+    cost: 95,
+    color: '#ffd166',
+    desc: '連鎖電弧・震盪掩護人龍',
+    stats: [
+      { range: 115, damage: 26, fireRate: 1.3, chains: 3, upgradeCost: 105 },
+      { range: 132, damage: 42, fireRate: 1.5, chains: 4, upgradeCost: 155 },
+      { range: 150, damage: 64, fireRate: 1.75, chains: 6, upgradeCost: 0 },
+    ],
+  },
+  relay: {
+    id: 'relay',
+    key: '4',
+    name: '前線撤離站',
+    shortName: '撤離站',
+    cost: 100,
+    color: '#00e68a',
+    desc: '就地撤離 +20% 獎金',
+    stats: [
+      { range: 86, damage: 14, fireRate: 0.85, evacBonus: 1.20, evacRadius: 68, upgradeCost: 110 },
+      { range: 98, damage: 24, fireRate: 1.05, evacBonus: 1.35, evacRadius: 82, upgradeCost: 160 },
+      { range: 112, damage: 38, fireRate: 1.25, evacBonus: 1.55, evacRadius: 96, upgradeCost: 0 },
+    ],
+  },
+};
+
+const TOWER_ORDER = ['pulse', 'railgun', 'tesla', 'relay'];
+
+const MONSTER_DEFS = {
+  stalker: {
+    id: 'stalker',
+    name: '赤紅獵犬',
+    hp: 68,
+    speed: 44,
+    bounty: 14,
+    hqDamage: 1,
+    radius: 10.5,
+    glowRadius: 34,
+    color: '#ff2e4c',
+  },
+  behemoth: {
+    id: 'behemoth',
+    name: '巨型紅光怪獸',
+    hp: 210,
+    speed: 25,
+    bounty: 30,
+    hqDamage: 2,
+    radius: 17,
+    glowRadius: 56,
+    color: '#ff1738',
+  },
+  overlord: {
+    id: 'overlord',
+    name: '赤紅母體巨怪',
+    hp: 860,
+    speed: 19,
+    bounty: 140,
+    hqDamage: 5,
+    radius: 24,
+    glowRadius: 84,
+    color: '#ff0828',
+  },
+};
+
+function getWavePlan(waveNum) {
+  const hpScale = 1 + (waveNum - 1) * 0.24;
+  const groups = [];
+
+  if (waveNum === 1) {
+    groups.push({ type: 'stalker', count: 5, interval: 1.5 });
+    groups.push({ type: 'behemoth', count: 1, interval: 3.0, delay: 3.0 });
+  } else if (waveNum === 2) {
+    groups.push({ type: 'stalker', count: 7, interval: 1.25 });
+    groups.push({ type: 'behemoth', count: 2, interval: 3.2, delay: 2.0 });
+  } else if (waveNum % 5 === 0) {
+    const bosses = Math.floor(waveNum / 5);
+    groups.push({ type: 'overlord', count: bosses, interval: 7.0 });
+    groups.push({ type: 'behemoth', count: 3 + bosses, interval: 2.8, delay: 1.8 });
+    groups.push({ type: 'stalker', count: 8 + bosses * 2, interval: 0.95, delay: 2.5 });
+  } else {
+    groups.push({ type: 'stalker', count: 6 + waveNum * 2, interval: Math.max(0.55, 1.15 - waveNum * 0.05) });
+    groups.push({ type: 'behemoth', count: 2 + Math.floor(waveNum * 0.65), interval: 2.6, delay: 1.5 });
+  }
+
+  return { waveNum, hpScale, groups };
+}
+
+
+  // === src/osm/presets.js ===
+/**
+ * Pre-baked OpenStreetMap (Overpass-compatible) datasets for iconic Taiwan landmarks.
+ * All presets emit exact OSM Overpass JSON (`{ elements: [node|way] }`) so they pass
+ * through the exact same `compileOsmMap` pipeline as live Overpass API responses.
+ */
+
+function createOsmBuilder() {
+  let nextId = 100000;
+  const elements = [];
+  const nodeMap = new Map();
+
+  function addNode(key, lat, lon, tags = undefined) {
+    if (key && nodeMap.has(key)) {
+      const existing = nodeMap.get(key);
+      if (tags) existing.tags = { ...(existing.tags || {}), ...tags };
+      return existing.id;
+    }
+    const id = nextId++;
+    const el = { type: 'node', id, lat, lon };
+    if (tags && Object.keys(tags).length > 0) el.tags = tags;
+    elements.push(el);
+    if (key) nodeMap.set(key, el);
+    return id;
+  }
+
+  function addWay(nodeIds, tags) {
+    const id = nextId++;
+    elements.push({ type: 'way', id, nodes: nodeIds, tags });
+    return id;
+  }
+
+  function addBuildingRect(latCenter, lonCenter, halfLat, halfLon, tags = {}) {
+    const n1 = addNode(null, latCenter + halfLat, lonCenter - halfLon);
+    const n2 = addNode(null, latCenter + halfLat, lonCenter + halfLon);
+    const n3 = addNode(null, latCenter - halfLat, lonCenter + halfLon);
+    const n4 = addNode(null, latCenter - halfLat, lonCenter - halfLon);
+    return addWay([n1, n2, n3, n4, n1], { building: 'commercial', ...tags });
+  }
+
+  function addPolygonWay(points, tags) {
+    const ids = points.map(([lat, lon]) => addNode(null, lat, lon));
+    if (ids.length > 0) ids.push(ids[0]);
+    return addWay(ids, tags);
+  }
+
+  return { addNode, addWay, addBuildingRect, addPolygonWay, elements };
+}
+
+/**
+ * 1. 西門町 (Ximending, Taipei)
+ * Dense pedestrian alleys, small blocks, bordered by Zhonghua Rd & Chengdu Rd.
+ */
+function buildXimendingOsm() {
+  const b = createOsmBuilder();
+
+  // Road grid intersections (real approximate WGS84 coordinates)
+  // Columns (West -> East):
+  // c0: 康定路, c1: 昆明街, c2: 西寧南路, c3: 漢中街, c4: 中華路一段
+  // Rows (North -> South):
+  // r0: 開封街二段, r1: 漢口街二段, r2: 武昌街二段, r3: 峨眉街, r4: 成都路, r5: 內江街, r6: 長沙街二段
+  const lats = [25.0462, 25.0451, 25.0441, 25.0432, 25.0422, 25.0409, 25.0398];
+  const baseLons = [121.5023, 121.5041, 121.5057, 121.5071, 121.5088];
+
+  // Subtle realistic street slant (Zhonghua Rd angles slightly SSW)
+  const gridKey = (r, c) => `g_${r}_${c}`;
+  for (let r = 0; r < lats.length; r++) {
+    for (let c = 0; c < baseLons.length; c++) {
+      let lon = baseLons[c];
+      let lat = lats[r];
+      if (c === 4) lon -= r * 0.00014; // Zhonghua Rd slight angle
+      if (c === 3 && r >= 4) lon -= (r - 3) * 0.0001; // Hanzhong curves near Red House
+      if (r === 4 && c <= 2) lat -= (2 - c) * 0.00012; // Chengdu Rd slopes slightly SW
+      b.addNode(gridKey(r, c), lat, lon);
+    }
+  }
+
+  // Extra diagonal pedestrian lane inside Ximending core (漢中街50巷 / 西門徒步區斜巷)
+  const diagMid = b.addNode('diag_mid', 25.04365, 121.5064);
+  const redHouseSq = b.addNode('red_house_sq', 25.0419, 121.5069);
+
+  // Horizontal streets (E-W)
+  const ewSpecs = [
+    { r: 0, name: '開封街二段', highway: 'tertiary' },
+    { r: 1, name: '漢口街二段', highway: 'secondary' },
+    { r: 2, name: '武昌街二段 (電影街)', highway: 'pedestrian' },
+    { r: 3, name: '峨眉街', highway: 'pedestrian' },
+    { r: 4, name: '成都路', highway: 'primary' },
+    { r: 5, name: '內江街', highway: 'tertiary' },
+    { r: 6, name: '長沙街二段', highway: 'secondary' },
+  ];
+  for (const s of ewSpecs) {
+    // Split pedestrian vs vehicle on Wuchang/Emei where appropriate
+    if (s.r === 2 || s.r === 3) {
+      b.addWay([b.addNode(gridKey(s.r, 0)), b.addNode(gridKey(s.r, 1))], {
+        highway: 'tertiary',
+        name: s.name,
+      });
+      b.addWay(
+        [1, 2, 3, 4].map((c) => b.addNode(gridKey(s.r, c))),
+        { highway: 'pedestrian', name: s.name }
+      );
+    } else {
+      b.addWay(
+        [0, 1, 2, 3, 4].map((c) => b.addNode(gridKey(s.r, c))),
+        { highway: s.highway, name: s.name }
+      );
+    }
+  }
+
+  // Vertical streets (N-S)
+  const nsSpecs = [
+    { c: 0, name: '康定路', highway: 'secondary' },
+    { c: 1, name: '昆明街', highway: 'tertiary' },
+    { c: 2, name: '西寧南路', highway: 'secondary' },
+    { c: 3, name: '漢中街', highway: 'pedestrian' },
+    { c: 4, name: '中華路一段', highway: 'primary' },
+  ];
+  for (const s of nsSpecs) {
+    b.addWay(
+      [0, 1, 2, 3, 4, 5, 6].map((r) => b.addNode(gridKey(r, s.c))),
+      { highway: s.highway, name: s.name }
+    );
+  }
+
+  // Interior pedestrian shortcuts
+  b.addWay([b.addNode(gridKey(2, 2)), diagMid, b.addNode(gridKey(3, 3))], {
+    highway: 'pedestrian',
+    name: '西門徒步廣場巷',
+  });
+  b.addWay([b.addNode(gridKey(4, 3)), redHouseSq, b.addNode(gridKey(5, 2))], {
+    highway: 'pedestrian',
+    name: '紅樓北廣場',
+  });
+
+  // Iconic Buildings (rooftop build slots!)
+  const buildings = [
+    // Block between r0-r1
+    [25.04565, 121.5032, 0.00034, 0.00055, { name: '電影公園文創區', 'building:levels': '4' }],
+    [25.04565, 121.5049, 0.00034, 0.00048, { name: '漢口商旅大樓', 'building:levels': '9' }],
+    [25.04565, 121.5064, 0.00034, 0.00045, { name: '獅子林商業大樓', 'building:levels': '10' }],
+    [25.04565, 121.5079, 0.00034, 0.00045, { name: '中華商業大廈', 'building:levels': '12' }],
+    // Block between r1-r2
+    [25.0446, 121.5032, 0.0003, 0.00055, { name: 'in89 豪華影城', 'building:levels': '6' }],
+    [25.0446, 121.5049, 0.0003, 0.00048, { name: '誠品生活武昌', 'building:levels': '7' }],
+    [25.0446, 121.5064, 0.0003, 0.00046, { name: '唐吉訶德西門店', 'building:levels': '8' }],
+    [25.0446, 121.5078, 0.0003, 0.00045, { name: '中華電信西門局', 'building:levels': '10' }],
+    // Block between r2-r3
+    [25.04365, 121.5032, 0.00028, 0.00054, { name: '樂聲影城', 'building:levels': '6' }],
+    [25.04365, 121.5049, 0.00028, 0.00048, { name: '萬年商業大樓', 'building:levels': '10' }],
+    [25.04365, 121.5077, 0.00028, 0.00042, { name: '阿宗麵線街廓', 'building:levels': '6' }],
+    // Block between r3-r4
+    [25.0427, 121.5032, 0.00028, 0.00054, { name: '西門星聚點', 'building:levels': '8' }],
+    [25.0427, 121.5049, 0.00028, 0.00048, { name: '誠品西門館', 'building:levels': '7' }],
+    [25.0427, 121.5064, 0.00028, 0.00045, { name: '真善美戲院大樓', 'building:levels': '11' }],
+    [25.0427, 121.5077, 0.00028, 0.00042, { name: '6號出口霓虹大樓', 'building:levels': '12' }],
+    // Block between r4-r5
+    [25.04145, 121.5032, 0.00036, 0.00054, { name: '國賓大戲院', 'building:levels': '9' }],
+    [25.04145, 121.5049, 0.00036, 0.00048, { name: '內江商業大樓', 'building:levels': '8' }],
+    [25.04145, 121.5076, 0.00032, 0.00042, { name: '中山堂西側商辦', 'building:levels': '11' }],
+    // Block between r5-r6
+    [25.04035, 121.5032, 0.00034, 0.00054, { name: '台大醫院北護院區', 'building:levels': '8' }],
+    [25.04035, 121.5049, 0.00034, 0.00048, { name: '長沙街角大廈', 'building:levels': '7' }],
+    [25.04035, 121.5063, 0.00034, 0.00046, { name: '西門國軍英雄館', 'building:levels': '9' }],
+    [25.04035, 121.5075, 0.00034, 0.00042, { name: '遠百寶慶館', 'building:levels': '12' }],
+  ];
+  for (const [lat, lon, hl, hlo, tags] of buildings) {
+    b.addBuildingRect(lat, lon, hl, hlo, tags);
+  }
+
+  // POIs & Roundabout
+  b.addNode(null, 25.0422, 121.5082, { railway: 'subway_entrance', junction: 'roundabout', name: '西門圓環 / 6號出口' });
+  b.addNode(null, 25.0419, 121.5071, { tourism: 'attraction', name: '西門紅樓' });
+  b.addNode(null, 25.0409, 121.5081, { railway: 'subway_entrance', name: '捷運西門站 1號出口' });
+  b.addNode(null, 25.0441, 121.5085, { railway: 'subway_entrance', name: '捷運北門方向通道' });
+  b.addNode(null, 25.0432, 121.5071, { amenity: 'fast_food', name: '阿宗麵線' });
+  b.addNode(null, 25.0441, 121.5057, { shop: 'convenience', name: '7-ELEVEN 武昌門市' });
+  b.addNode(null, 25.0451, 121.5041, { shop: 'convenience', name: '全家 漢口門市' });
+  b.addNode(null, 25.0422, 121.5041, { amenity: 'cafe', name: '蜂大咖啡' });
+  b.addNode(null, 25.0432, 121.5041, { amenity: 'restaurant', name: '老天祿滷味' });
+  b.addNode(null, 25.0409, 121.5057, { shop: 'convenience', name: '7-ELEVEN 內江門市' });
+  b.addNode(null, 25.0441, 121.5023, { amenity: 'cinema', name: '西門電影街口' });
+
+  return {
+    id: 'ximending',
+    meta: {
+      name: '西門町 Ximending',
+      district: '台北市萬華區',
+      hqName: '西門紅樓 / 6號出口',
+      difficulty: '標準・巷戰圈地',
+      description: '密集行人徒步區與小街廓，適合高頻率穿梭採集與電弧連鎖防線。',
+      centerLat: 25.0429,
+      centerLon: 121.5056,
+      hqLat: 25.0422,
+      hqLon: 121.5071,
+      radiusMeters: 480,
+      source: 'OSM Pre-baked (WGS84)',
+    },
+    elements: b.elements,
+  };
+}
+
+/**
+ * 2. 信義計畫區 (Xinyi District / Taipei 101)
+ * Grand grid boulevards, mega city blocks, Xiangti Ave pedestrian spine, tall skyscrapers.
+ */
+function buildXinyiOsm() {
+  const b = createOsmBuilder();
+
+  // Rows (North -> South):
+  // r0: 忠孝東路五段, r1: 松高路, r2: 松壽路, r3: 松廉路, r4: 信義路五段
+  const lats = [25.0407, 25.0391, 25.0364, 25.0348, 25.0330];
+  // Cols (West -> East):
+  // c0: 基隆路一段, c1: 市府路, c2: 松智路, c3: 香堤大道, c4: 松仁路, c5: 松勇路
+  const lons = [121.5618, 121.5636, 121.5656, 121.5672, 121.5689, 121.5707];
+
+  const gk = (r, c) => `xy_${r}_${c}`;
+  for (let r = 0; r < lats.length; r++) {
+    for (let c = 0; c < lons.length; c++) {
+      let lon = lons[c];
+      let lat = lats[r];
+      if (c === 0) lon -= r * 0.00028; // Keelung Rd angles SW
+      b.addNode(gk(r, c), lat, lon);
+    }
+  }
+
+  // Extra cross pedestrian plaza linking City Hall & Xiangti
+  const plazaMid = b.addNode('xy_plaza', 25.0377, 121.5672);
+  const plazaW = b.addNode('xy_plaza_w', 25.0377, 121.5656);
+  const plazaE = b.addNode('xy_plaza_e', 25.0377, 121.5689);
+
+  // E-W Boulevards
+  b.addWay([0, 1, 2, 3, 4, 5].map((c) => b.addNode(gk(0, c))), { highway: 'primary', name: '忠孝東路五段' });
+  b.addWay([0, 1, 2, 3, 4, 5].map((c) => b.addNode(gk(1, c))), { highway: 'secondary', name: '松高路' });
+  b.addWay([0, 1, 2, 3, 4, 5].map((c) => b.addNode(gk(2, c))), { highway: 'secondary', name: '松壽路' });
+  b.addWay([1, 2, 3, 4, 5].map((c) => b.addNode(gk(3, c))), { highway: 'tertiary', name: '松廉路' });
+  b.addWay([0, 1, 2, 3, 4, 5].map((c) => b.addNode(gk(4, c))), { highway: 'primary', name: '信義路五段' });
+  b.addWay([plazaW, plazaMid, plazaE], { highway: 'pedestrian', name: '香堤廣場橫軸' });
+
+  // N-S Boulevards
+  b.addWay([0, 1, 2, 3, 4].map((r) => b.addNode(gk(r, 0))), { highway: 'primary', name: '基隆路一段' });
+  b.addWay([0, 1, 2, 3, 4].map((r) => b.addNode(gk(r, 1))), { highway: 'secondary', name: '市府路' });
+  b.addWay([0, 1, 2, 3, 4].map((r) => b.addNode(gk(r, 2))), { highway: 'secondary', name: '松智路' });
+  b.addWay([b.addNode(gk(0, 3)), b.addNode(gk(1, 3)), plazaMid, b.addNode(gk(2, 3)), b.addNode(gk(3, 3))], {
+    highway: 'pedestrian',
+    name: '香堤大道徒步區',
+  });
+  b.addWay([0, 1, 2, 3, 4].map((r) => b.addNode(gk(r, 4))), { highway: 'primary', name: '松仁路' });
+  b.addWay([0, 1, 2, 3, 4].map((r) => b.addNode(gk(r, 5))), { highway: 'tertiary', name: '松勇路' });
+
+  // Skyscrapers & Mega Malls (real building levels -> visual 2.5D height + range bonus!)
+  const buildings = [
+    [25.0399, 121.5646, 0.00052, 0.00065, { name: '市府轉運站 / 統一時代', 'building:levels': '31' }],
+    [25.0399, 121.5664, 0.00052, 0.00055, { name: '國泰置地廣場', 'building:levels': '46' }],
+    [25.0399, 121.5680, 0.00052, 0.00055, { name: 'BELLAVITA 寶麗廣塲', 'building:levels': '10' }],
+    [25.0399, 121.5698, 0.00052, 0.00055, { name: '微風信義東棟', 'building:levels': '28' }],
+
+    [25.0377, 121.5625, 0.00088, 0.00058, { name: '國父紀念館商辦', 'building:levels': '22' }],
+    [25.0377, 121.5646, 0.00088, 0.00065, { name: '台北市政府大樓', 'building:levels': '14' }],
+    [25.0384, 121.5664, 0.00044, 0.00052, { name: '微風松高', 'building:levels': '20' }],
+    [25.0384, 121.5680, 0.00044, 0.00052, { name: '新光三越 A4', 'building:levels': '12' }],
+    [25.0370, 121.5664, 0.00044, 0.00052, { name: '新光三越 A8', 'building:levels': '11' }],
+    [25.0370, 121.5680, 0.00044, 0.00052, { name: '新光三越 A9', 'building:levels': '11' }],
+    [25.0377, 121.5698, 0.00088, 0.00055, { name: '遠百信義 A13', 'building:levels': '16' }],
+
+    [25.0356, 121.5622, 0.00052, 0.0006, { name: '台北世貿一館', 'building:levels': '8' }],
+    [25.0356, 121.5664, 0.00052, 0.00055, { name: 'ATT 4 FUN', 'building:levels': '12' }],
+    [25.0356, 121.5680, 0.00052, 0.00055, { name: '台北信義威秀影城', 'building:levels': '9' }],
+    [25.0356, 121.5698, 0.00052, 0.00055, { name: '台北天空塔 (The Sky)', 'building:levels': '51' }],
+
+    [25.0339, 121.5620, 0.00055, 0.00062, { name: '君悅酒店', 'building:levels': '25' }],
+    [25.0339, 121.5646, 0.0006, 0.00062, { name: '台北 101 金融大樓', 'building:levels': '101' }],
+    [25.0339, 121.5664, 0.00055, 0.00055, { name: '微風南山', 'building:levels': '48' }],
+    [25.0339, 121.5680, 0.00055, 0.00055, { name: '台北南山廣場', 'building:levels': '48' }],
+    [25.0339, 121.5698, 0.00055, 0.00055, { name: '信義豪宅特區', 'building:levels': '34' }],
+  ];
+  for (const [lat, lon, hl, hlo, tags] of buildings) {
+    b.addBuildingRect(lat, lon, hl, hlo, tags);
+  }
+
+  // POIs
+  b.addNode(null, 25.0330, 121.5636, { railway: 'subway_entrance', name: '捷運台北101/世貿站' });
+  b.addNode(null, 25.0407, 121.5656, { railway: 'subway_entrance', name: '捷運市政府站' });
+  b.addNode(null, 25.0330, 121.5707, { railway: 'subway_entrance', name: '捷運象山站方向' });
+  b.addNode(null, 25.0377, 121.5672, { tourism: 'attraction', junction: 'roundabout', name: '香堤圓環廣場' });
+  b.addNode(null, 25.0364, 121.5672, { amenity: 'cinema', name: '信義威秀中庭' });
+  b.addNode(null, 25.0391, 121.5672, { amenity: 'cafe', name: 'BELLAVITA 咖啡廣場' });
+  b.addNode(null, 25.0348, 121.5656, { shop: 'convenience', name: '7-ELEVEN 101門市' });
+  b.addNode(null, 25.0364, 121.5636, { shop: 'convenience', name: '全家 市府門市' });
+  b.addNode(null, 25.0348, 121.5689, { amenity: 'restaurant', name: '松仁路美食商圈' });
+
+  return {
+    id: 'xinyi',
+    meta: {
+      name: '信義計畫區 Xinyi 101',
+      district: '台北市信義區',
+      hqName: '台北 101 核心節點',
+      difficulty: '進階・寬幅大道',
+      description: '高速棋盤幹道與超高大樓林立！善用霓虹穿透砲掃射筆直大道，並在香堤大道安全採集。',
+      centerLat: 25.0368,
+      centerLon: 121.5662,
+      hqLat: 25.0348,
+      hqLon: 121.5656,
+      radiusMeters: 560,
+      source: 'OSM Pre-baked (WGS84)',
+    },
+    elements: b.elements,
+  };
+}
+
+/**
+ * 3. 淡水老街 (Tamsui Old Street, New Taipei)
+ * Organic curved waterfront layout along Tamsui River!
+ */
+function buildTamsuiOsm() {
+  const b = createOsmBuilder();
+
+  // Organic curved waterfront promenade (金色水岸) -> Middle Old Street (中正路) -> Upper Hillside (中山路)
+  const riverPts = [
+    [25.1674, 121.4452],
+    [25.1684, 121.4437],
+    [25.1695, 121.4422],
+    [25.1707, 121.4408],
+    [25.1719, 121.4395],
+  ];
+  const oldStPts = [
+    [25.1682, 121.4458],
+    [25.1692, 121.4443],
+    [25.1703, 121.4428],
+    [25.1715, 121.4414],
+    [25.1726, 121.4401],
+  ];
+  const upperPts = [
+    [25.1691, 121.4465],
+    [25.1702, 121.4451],
+    [25.1713, 121.4436],
+    [25.1725, 121.4422],
+    [25.1736, 121.4409],
+  ];
+
+  const rIds = riverPts.map(([la, lo], i) => b.addNode(`ts_r_${i}`, la, lo));
+  const oIds = oldStPts.map(([la, lo], i) => b.addNode(`ts_o_${i}`, la, lo));
+  const uIds = upperPts.map(([la, lo], i) => b.addNode(`ts_u_${i}`, la, lo));
+
+  b.addWay(rIds, { highway: 'pedestrian', name: '淡水金色水岸步道' });
+  b.addWay(oIds, { highway: 'secondary', name: '中正路 (淡水老街)' });
+  b.addWay(uIds, { highway: 'primary', name: '中山路' });
+
+  // Cross alleys connecting riverfront <-> old street <-> hillside
+  const crossNames = ['公明街 (捷運廣場)', '中正路8巷', '重建街階梯巷', '三民街', '文化路'];
+  for (let i = 0; i < 5; i++) {
+    b.addWay([rIds[i], oIds[i]], { highway: 'pedestrian', name: crossNames[i] });
+    b.addWay([oIds[i], uIds[i]], { highway: i === 0 || i === 4 ? 'secondary' : 'tertiary', name: crossNames[i] });
+  }
+
+  // Water polygon (Tamsui River on the SW side!)
+  b.addPolygonWay(
+    [
+      [25.1666, 121.4446],
+      [25.1714, 121.4388],
+      [25.1695, 121.4370],
+      [25.1650, 121.4426],
+    ],
+    { natural: 'water', name: '淡水河' }
+  );
+
+  // Buildings nestled between the curved roads
+  for (let i = 0; i < 4; i++) {
+    const midROLat = (riverPts[i][0] + riverPts[i + 1][0] + oldStPts[i][0] + oldStPts[i + 1][0]) / 4;
+    const midROLon = (riverPts[i][1] + riverPts[i + 1][1] + oldStPts[i][1] + oldStPts[i + 1][1]) / 4;
+    b.addBuildingRect(midROLat, midROLon, 0.00028, 0.00038, {
+      name: ['渡船頭商圈', '阿給魚丸老店街廓', '淡水福佑宮廣場', '紅毛城方向老屋'][i],
+      'building:levels': String(3 + (i % 3)),
+    });
+
+    const midOULat = (oldStPts[i][0] + oldStPts[i + 1][0] + upperPts[i][0] + upperPts[i + 1][0]) / 4;
+    const midOULon = (oldStPts[i][1] + oldStPts[i + 1][1] + upperPts[i][1] + upperPts[i + 1][1]) / 4;
+    b.addBuildingRect(midOULat, midOULon, 0.00032, 0.00042, {
+      name: ['大都會廣場', '英專路夜市口', '重建街文創屋', '淡江中學山坡'][i],
+      'building:levels': String(6 + i),
+    });
+  }
+
+  b.addNode(null, 25.1682, 121.4458, { railway: 'subway_entrance', name: '捷運淡水站' });
+  b.addNode(null, 25.1703, 121.4428, { tourism: 'attraction', name: '淡水福佑宮' });
+  b.addNode(null, 25.1695, 121.4422, { amenity: 'restaurant', name: '淡水渡船頭阿給' });
+  b.addNode(null, 25.1715, 121.4414, { amenity: 'cafe', name: '河岸夕陽咖啡' });
+  b.addNode(null, 25.1692, 121.4443, { shop: 'convenience', name: '7-ELEVEN 老街門市' });
+
+  return {
+    id: 'tamsui',
+    meta: {
+      name: '淡水老街 Tamsui',
+      district: '新北市淡水區',
+      hqName: '淡水福佑宮 / 老街核心',
+      difficulty: '特化・狹長水岸',
+      description: '依河岸彎曲展開的狹長防線！北側山坡幹道壓境，南側水岸步道成為蛇的高速補給帶。',
+      centerLat: 25.1704,
+      centerLon: 121.4428,
+      hqLat: 25.1703,
+      hqLon: 121.4428,
+      radiusMeters: 480,
+      source: 'OSM Pre-baked (WGS84)',
+    },
+    elements: b.elements,
+  };
+}
+
+const PRESET_MAPS = [buildXimendingOsm(), buildXinyiOsm(), buildTamsuiOsm()];
+
+const DYNAMIC_SEARCH_SUGGESTIONS = [
+  { label: '台北車站', lat: 25.0478, lon: 121.5170, radius: 420 },
+  { label: '忠孝復興東區', lat: 25.0416, lon: 121.5438, radius: 420 },
+  { label: '士林夜市', lat: 25.0880, lon: 121.5242, radius: 380 },
+  { label: '逢甲夜市', lat: 24.1788, lon: 120.6467, radius: 380 },
+  { label: '高雄駁二特區', lat: 22.6200, lon: 120.2816, radius: 440 },
+  { label: '東京澀谷十字路口', lat: 35.6595, lon: 139.7004, radius: 380 },
+];
+
+
+  // === src/osm/overpassLoader.js ===
+/**
+ * Live OpenStreetMap dynamic map loader (Nominatim geocoding + Overpass API).
+ * Supports searching any real-world location or parsing user-supplied Overpass JSON.
+ */
+
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
+
+function buildOverpassQuery(lat, lon, radiusMeters = 420) {
+  const r = Math.max(220, Math.min(750, Math.round(radiusMeters)));
+  return `[out:json][timeout:20];
+(
+  way["highway"~"^(primary|secondary|tertiary|residential|pedestrian|living_street|unclassified)$"](around:${r},${lat},${lon});
+  way["building"](around:${r},${lat},${lon});
+  way["natural"="water"](around:${r},${lat},${lon});
+  node["shop"="convenience"](around:${r},${lat},${lon});
+  node["amenity"~"^(cafe|restaurant|fast_food|cinema)$"](around:${r},${lat},${lon});
+  node["railway"~"^(subway_entrance|station)$"](around:${r},${lat},${lon});
+  node["tourism"~"^(attraction|museum|viewpoint)$"](around:${r},${lat},${lon});
+);
+out body;
+>;
+out skel qt;`;
+}
+
+async function geocodeLocation(query) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=zh-TW,en&q=${encodeURIComponent(query)}`;
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(`地名搜尋失敗 (HTTP ${res.status})`);
+  }
+  const results = await res.json();
+  return results.map((r) => ({
+    displayName: r.display_name,
+    shortName: (r.display_name || query).split(',')[0],
+    lat: parseFloat(r.lat),
+    lon: parseFloat(r.lon),
+  }));
+}
+
+async function fetchLiveOsmMap({ name, lat, lon, radiusMeters = 420, onProgress }) {
+  const query = buildOverpassQuery(lat, lon, radiusMeters);
+  let lastError = null;
+
+  for (let i = 0; i < OVERPASS_ENDPOINTS.length; i++) {
+    const endpoint = OVERPASS_ENDPOINTS[i];
+    if (onProgress) onProgress(`連線 OpenStreetMap 節點 (${i + 1}/${OVERPASS_ENDPOINTS.length})...`);
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 18000);
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        body: `data=${encodeURIComponent(query)}`,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        lastError = new Error(`Overpass 回應 HTTP ${res.status}`);
+        continue;
+      }
+      const data = await res.json();
+      if (!data || !Array.isArray(data.elements) || data.elements.length === 0) {
+        throw new Error('該區域未取得足夠的 OSM 道路資料，請嘗試加大半徑或更換地標。');
+      }
+      return {
+        id: `live_${lat.toFixed(4)}_${lon.toFixed(4)}`,
+        meta: {
+          name: name || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+          district: `OSM 即時載入 (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
+          hqName: `${name || '核心地標'} 防禦樞紐`,
+          difficulty: '動態街區・即時編譯',
+          description: `由 OpenStreetMap Overpass API 即時擷取半徑 ${radiusMeters}m 路網與建築輪廓。`,
+          centerLat: lat,
+          centerLon: lon,
+          hqLat: lat,
+          hqLon: lon,
+          radiusMeters,
+          source: 'OpenStreetMap Live API',
+        },
+        elements: data.elements,
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw new Error(
+    `無法直接連線至 OpenStreetMap (${lastError?.message || '網路受限'})。若目前處於沙盒預覽環境，可使用下方「匯入 OSM JSON」貼上 Overpass 資料，或直接遊玩內建精選台灣地標！`
+  );
+}
+
+function parseCustomOsmJson(rawText, customName = '自訂 OSM 街區') {
+  const parsed = JSON.parse(rawText);
+  const elements = Array.isArray(parsed.elements) ? parsed.elements : null;
+  if (!elements || elements.length === 0) {
+    throw new Error('無效的 OSM JSON：找不到 elements 陣列。');
+  }
+  const nodes = elements.filter((e) => e.type === 'node' && typeof e.lat === 'number' && typeof e.lon === 'number');
+  if (nodes.length < 4) {
+    throw new Error('OSM JSON 中的座標節點過少，無法建立路網。');
+  }
+  let sumLat = 0;
+  let sumLon = 0;
+  for (const n of nodes) {
+    sumLat += n.lat;
+    sumLon += n.lon;
+  }
+  const centerLat = sumLat / nodes.length;
+  const centerLon = sumLon / nodes.length;
+  return {
+    id: `custom_${Date.now()}`,
+    meta: {
+      name: customName,
+      district: `自訂匯入 (${centerLat.toFixed(4)}, ${centerLon.toFixed(4)})`,
+      hqName: `${customName} 核心`,
+      difficulty: '自訂街區',
+      description: '由使用者匯入的真實 OpenStreetMap JSON 編譯而成。',
+      centerLat,
+      centerLon,
+      hqLat: centerLat,
+      hqLon: centerLon,
+      radiusMeters: 500,
+      source: 'Custom OSM JSON',
+    },
+    elements,
+  };
+}
+
+
+  // === src/osm/compiler.js ===
+/**
+ * OSM-to-Game Free-Roam Aerial Map Compiler
+ * Compiles standard OpenStreetMap Overpass JSON (both pre-baked Taiwan landmarks
+ * and live Overpass API downloads) into:
+ * - Metric 2D world coordinates + WGS84 geo-reference for Esri Satellite Tile alignment
+ * - Passable road network & roundabouts (for monster patrol & wave pathfinding)
+ * - Solid building polygons with trapped citizen populations (encircle to rescue all!)
+ * - Clickable rooftop defense turret slots (with skyscraper height range bonuses)
+ * - Safe Evacuation Zone & perimeter assault gateways
+ */
+
+const EARTH_METERS_PER_DEG = 111320;
+
+const ROAD_TIER_CONFIG = {
+  primary: { width: 22, enemySpeed: 1.12, arterialCost: 0.8 },
+  secondary: { width: 17, enemySpeed: 1.02, arterialCost: 0.94 },
+  tertiary: { width: 13, enemySpeed: 0.95, arterialCost: 1.12 },
+  pedestrian: { width: 12, enemySpeed: 0.88, arterialCost: 1.35 },
+};
+
+function classifyHighway(hw) {
+  if (!hw) return null;
+  if (hw === 'primary' || hw === 'trunk' || hw === 'primary_link' || hw === 'trunk_link') return 'primary';
+  if (hw === 'secondary' || hw === 'secondary_link') return 'secondary';
+  if (hw === 'tertiary' || hw === 'tertiary_link' || hw === 'residential' || hw === 'unclassified') return 'tertiary';
+  if (hw === 'pedestrian' || hw === 'living_street') return 'pedestrian';
+  return null;
+}
+
+function projectPoint(lat, lon, centerLat, centerLon) {
+  const cosLat = Math.cos((centerLat * Math.PI) / 180);
+  return {
+    x: (lon - centerLon) * cosLat * EARTH_METERS_PER_DEG,
+    y: -(lat - centerLat) * EARTH_METERS_PER_DEG,
+  };
+}
+
+function dist2D(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function pointToSegmentDist(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return { dist: dist2D(p, a), t: 0, x: a.x, y: a.y };
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+  const x = a.x + t * dx;
+  const y = a.y + t * dy;
+  return { dist: Math.hypot(p.x - x, p.y - y), t, x, y };
+}
+
+function runReverseDijkstra(hqId, nodes, edges) {
+  const adj = new Map();
+  for (const n of nodes.values()) adj.set(n.id, []);
+  for (const e of edges) {
+    const cfg = ROAD_TIER_CONFIG[e.tier];
+    const w = e.length * cfg.arterialCost;
+    adj.get(e.from).push({ to: e.to, edgeId: e.id, weight: w });
+    adj.get(e.to).push({ to: e.from, edgeId: e.id, weight: w });
+  }
+
+  const dist = new Map();
+  const nextNode = new Map();
+  const nextEdge = new Map();
+  const visited = new Set();
+
+  for (const id of nodes.keys()) dist.set(id, Infinity);
+  dist.set(hqId, 0);
+
+  while (visited.size < nodes.size) {
+    let bestId = null;
+    let bestD = Infinity;
+    for (const [id, d] of dist.entries()) {
+      if (!visited.has(id) && d < bestD) {
+        bestD = d;
+        bestId = id;
+      }
+    }
+    if (bestId === null || bestD === Infinity) break;
+    visited.add(bestId);
+
+    for (const nb of adj.get(bestId)) {
+      if (visited.has(nb.to)) continue;
+      const nd = bestD + nb.weight;
+      if (nd < dist.get(nb.to)) {
+        dist.set(nb.to, nd);
+        nextNode.set(nb.to, bestId);
+        nextEdge.set(nb.to, nb.edgeId);
+      }
+    }
+  }
+
+  return { dist, nextNode, nextEdge };
+}
+
+function computePolygonArea(pts) {
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+function compileOsmMap(osmData) {
+  const meta = osmData.meta;
+  const centerLat = meta.centerLat;
+  const centerLon = meta.centerLon;
+  const hqLat = meta.hqLat ?? centerLat;
+  const hqLon = meta.hqLon ?? centerLon;
+  const hqRawPt = projectPoint(hqLat, hqLon, centerLat, centerLon);
+
+  const rawNodes = new Map();
+  for (const el of osmData.elements) {
+    if (el.type === 'node') {
+      const pt = projectPoint(el.lat, el.lon, centerLat, centerLon);
+      rawNodes.set(el.id, {
+        id: el.id,
+        lat: el.lat,
+        lon: el.lon,
+        x: pt.x,
+        y: pt.y,
+        tags: el.tags || {},
+      });
+    }
+  }
+
+  const roadWays = [];
+  const buildingWays = [];
+  const waterWays = [];
+  const parkWays = [];
+
+  for (const el of osmData.elements) {
+    if (el.type !== 'way' || !Array.isArray(el.nodes) || el.nodes.length < 2) continue;
+    const tags = el.tags || {};
+    if (tags.highway) {
+      if (tags.access === 'private' || tags.tunnel === 'yes' || Number(tags.layer) < 0) continue;
+      const tier = classifyHighway(tags.highway);
+      if (tier) roadWays.push({ id: el.id, nodes: el.nodes, tags, tier });
+    } else if (tags.building && el.nodes.length >= 4) {
+      buildingWays.push({ id: el.id, nodes: el.nodes, tags });
+    } else if ((tags.natural === 'water' || tags.waterway === 'riverbank') && el.nodes.length >= 4) {
+      waterWays.push({ id: el.id, nodes: el.nodes, tags });
+    } else if ((tags.leisure === 'park' || tags.landuse === 'grass') && el.nodes.length >= 4) {
+      parkWays.push({ id: el.id, nodes: el.nodes, tags });
+    }
+  }
+
+  if (roadWays.length === 0) {
+    throw new Error('此 OSM 資料中沒有可用的道路網路 (highway ways)。');
+  }
+
+  const refCount = new Map();
+  for (const w of roadWays) {
+    for (let i = 0; i < w.nodes.length; i++) {
+      const nid = w.nodes[i];
+      if (!rawNodes.has(nid)) continue;
+      const inc = i === 0 || i === w.nodes.length - 1 ? 2 : 1;
+      refCount.set(nid, (refCount.get(nid) || 0) + inc);
+    }
+  }
+
+  const graphNodes = new Map();
+  const edges = [];
+  const edgePairSet = new Set();
+  const roadLabels = [];
+  let edgeIdSeq = 1;
+
+  function ensureGraphNode(rawId) {
+    if (graphNodes.has(rawId)) return graphNodes.get(rawId);
+    const rn = rawNodes.get(rawId);
+    const gn = { id: rawId, x: rn.x, y: rn.y, adj: [], degree: 0, isRoundabout: false };
+    graphNodes.set(rawId, gn);
+    return gn;
+  }
+
+  const roundabouts = [];
+
+  for (const w of roadWays) {
+    const validIds = w.nodes.filter((nid) => rawNodes.has(nid));
+    if (validIds.length < 2) continue;
+
+    const kept = [validIds[0]];
+    for (let i = 1; i < validIds.length - 1; i++) {
+      const nid = validIds[i];
+      const prev = rawNodes.get(kept[kept.length - 1]);
+      const curr = rawNodes.get(nid);
+      const isJunction = (refCount.get(nid) || 0) >= 2;
+      if (isJunction || dist2D(prev, curr) >= 18) kept.push(nid);
+    }
+    const lastId = validIds[validIds.length - 1];
+    if (kept[kept.length - 1] !== lastId) kept.push(lastId);
+
+    for (let i = 0; i < kept.length - 1; i++) {
+      const aId = kept[i];
+      const bId = kept[i + 1];
+      if (aId === bId) continue;
+      const pairKey = aId < bId ? `${aId}_${bId}` : `${bId}_${aId}`;
+      if (edgePairSet.has(pairKey)) continue;
+
+      const a = ensureGraphNode(aId);
+      const b = ensureGraphNode(bId);
+      const len = dist2D(a, b);
+      if (len < 4) continue;
+
+      edgePairSet.add(pairKey);
+      edges.push({
+        id: edgeIdSeq++,
+        from: aId,
+        to: bId,
+        length: len,
+        tier: w.tier,
+        name: w.tags.name || '',
+        width: ROAD_TIER_CONFIG[w.tier].width,
+      });
+    }
+
+    if (w.tags.name && kept.length >= 2) {
+      const midIdx = Math.floor((kept.length - 1) / 2);
+      const p1 = rawNodes.get(kept[midIdx]);
+      const p2 = rawNodes.get(kept[midIdx + 1]);
+      let angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      if (angle > Math.PI / 2) angle -= Math.PI;
+      if (angle < -Math.PI / 2) angle += Math.PI;
+      roadLabels.push({
+        name: w.tags.name,
+        tier: w.tier,
+        x: (p1.x + p2.x) / 2,
+        y: (p1.y + p2.y) / 2,
+        angle,
+      });
+    }
+  }
+
+  for (const e of edges) {
+    graphNodes.get(e.from).adj.push({ to: e.to, edge: e });
+    graphNodes.get(e.to).adj.push({ to: e.from, edge: e });
+  }
+
+  // Largest connected component near HQ
+  const compVisited = new Set();
+  let bestComp = null;
+  let bestCompScore = -Infinity;
+  for (const startId of graphNodes.keys()) {
+    if (compVisited.has(startId)) continue;
+    const comp = [];
+    const queue = [startId];
+    compVisited.add(startId);
+    let minHqDist = Infinity;
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      const node = graphNodes.get(cur);
+      comp.push(cur);
+      const d = dist2D(node, hqRawPt);
+      if (d < minHqDist) minHqDist = d;
+      for (const nb of node.adj) {
+        if (!compVisited.has(nb.to)) {
+          compVisited.add(nb.to);
+          queue.push(nb.to);
+        }
+      }
+    }
+    const score = comp.length * 10 - minHqDist * 0.25;
+    if (score > bestCompScore) {
+      bestCompScore = score;
+      bestComp = new Set(comp);
+    }
+  }
+
+  const finalNodes = new Map();
+  for (const id of bestComp) {
+    const n = graphNodes.get(id);
+    n.adj = n.adj.filter((nb) => bestComp.has(nb.to));
+    n.degree = n.adj.length;
+    finalNodes.set(id, n);
+  }
+  const finalEdges = edges.filter((e) => bestComp.has(e.from) && bestComp.has(e.to));
+
+  // Detect major junctions/roundabouts (for authentic urban roundabout plazas!)
+  for (const rn of rawNodes.values()) {
+    if (rn.tags.junction === 'roundabout' || rn.tags.highway === 'mini_roundabout') {
+      roundabouts.push({ x: rn.x, y: rn.y, radius: 22, name: rn.tags.name || '圓環' });
+    }
+  }
+
+  let hqNode = null;
+  let bestHqScore = Infinity;
+  for (const n of finalNodes.values()) {
+    const d = dist2D(n, hqRawPt);
+    const penalty = n.degree >= 3 ? 0 : 40;
+    if (d + penalty < bestHqScore) {
+      bestHqScore = d + penalty;
+      hqNode = n;
+    }
+  }
+
+  // Ensure at least one focal roundabout visual if map has a central high-degree junction
+  if (roundabouts.length === 0) {
+    let bestJunc = null;
+    for (const n of finalNodes.values()) {
+      if (n.id !== hqNode.id && n.degree >= 4 && dist2D(n, hqNode) > 95) {
+        bestJunc = n;
+        break;
+      }
+    }
+    if (bestJunc) roundabouts.push({ x: bestJunc.x, y: bestJunc.y, radius: 19, name: '圓環廣場' });
+  }
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const n of finalNodes.values()) {
+    if (n.x < minX) minX = n.x;
+    if (n.x > maxX) maxX = n.x;
+    if (n.y < minY) minY = n.y;
+    if (n.y > maxY) maxY = n.y;
+  }
+
+  const flowField = runReverseDijkstra(hqNode.id, finalNodes, finalEdges);
+
+  // Perimeter monster spawn gateways
+  const sectors = new Map();
+  for (const n of finalNodes.values()) {
+    if (n.id === hqNode.id) continue;
+    const roadDist = flowField.dist.get(n.id);
+    if (!Number.isFinite(roadDist) || roadDist < 120) continue;
+    const ang = Math.atan2(n.y - hqNode.y, n.x - hqNode.x);
+    const sector = Math.floor(((ang + Math.PI) / (2 * Math.PI)) * 6) % 6;
+    const hasPrimary = n.adj.some((a) => a.edge.tier === 'primary');
+    const score = roadDist + (hasPrimary ? 85 : 0);
+    const prev = sectors.get(sector);
+    if (!prev || score > prev.score) sectors.set(sector, { nodeId: n.id, score });
+  }
+  const spawnNodeIds = [...sectors.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((s) => s.nodeId);
+
+  if (spawnNodeIds.length === 0) spawnNodeIds.push(hqNode.id);
+
+  // Compile solid buildings with trapped citizens + rooftop turret slots!
+  const buildings = [];
+  const buildSlots = [];
+
+  for (const bw of buildingWays) {
+    const pts = [];
+    for (const nid of bw.nodes) {
+      const rn = rawNodes.get(nid);
+      if (rn) pts.push({ x: rn.x, y: rn.y });
+    }
+    if (pts.length < 3) continue;
+    const uniquePts =
+      pts.length > 3 && dist2D(pts[0], pts[pts.length - 1]) < 0.5 ? pts.slice(0, -1) : pts;
+
+    let cx = 0, cy = 0, bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+    for (const p of uniquePts) {
+      cx += p.x;
+      cy += p.y;
+      if (p.x < bMinX) bMinX = p.x;
+      if (p.x > bMaxX) bMaxX = p.x;
+      if (p.y < bMinY) bMinY = p.y;
+      if (p.y > bMaxY) bMaxY = p.y;
+    }
+    cx /= uniquePts.length;
+    cy /= uniquePts.length;
+
+    if (cx < minX - 70 || cx > maxX + 70 || cy < minY - 70 || cy > maxY + 70) continue;
+
+    // Ensure building doesn't sit right on top of the Safe Evacuation Zone
+    const distToHq = dist2D({ x: cx, y: cy }, hqNode);
+    const area = computePolygonArea(uniquePts);
+    let maxR = 0;
+    for (const p of uniquePts) maxR = Math.max(maxR, Math.hypot(p.x - cx, p.y - cy));
+
+    // Slightly shrink building collision footprint (~4m sidewalk buffer) so alleys stay generous & fun to run through
+    const shrinkFactor = maxR > 16 ? Math.max(0.84, (maxR - 4.5) / maxR) : 0.9;
+    const collisionPts = uniquePts.map((p) => ({
+      x: cx + (p.x - cx) * shrinkFactor,
+      y: cy + (p.y - cy) * shrinkFactor,
+    }));
+
+    const parsedLevels = parseInt(bw.tags['building:levels'], 10);
+    const levels = Number.isFinite(parsedLevels) && parsedLevels > 0
+      ? Math.min(101, parsedLevels)
+      : Math.max(4, Math.min(20, Math.round(maxR * 0.28)));
+
+    // Realistic rooftop architectural color tint (concrete / slate / glass / terracotta)
+    const roofPalette = ['#384352', '#424b57', '#323e4d', '#4b4c54', '#2e4154', '#524944'];
+    const roofTint = levels >= 40 ? '#2f4b66' : roofPalette[bw.id % roofPalette.length];
+
+    // Trapped citizens inside this building (scales with building size & levels — 14 to 48 people!)
+    const initialCitizens =
+      distToHq < 38
+        ? 0
+        : Math.max(14, Math.min(48, Math.round(12 + Math.sqrt(Math.max(100, area)) * 0.22 + levels * 0.35)));
+
+    // Generate subtle rooftop architectural details (HVAC units / skylight / helipad)
+    const hvacCount = Math.min(4, Math.max(1, Math.floor(area / 900)));
+
+    const bObj = {
+      id: bw.id,
+      name: bw.tags.name || '',
+      points: collisionPts,
+      cx,
+      cy,
+      minX: bMinX,
+      maxX: bMaxX,
+      minY: bMinY,
+      maxY: bMaxY,
+      radius: maxR * shrinkFactor,
+      levels,
+      shadowOffset: Math.min(22, 4 + Math.sqrt(levels) * 1.9),
+      roofTint,
+      hvacCount,
+      hasHelipad: levels >= 35,
+      initialCitizens,
+      slotId: null,
+    };
+    buildings.push(bObj);
+
+    if (distToHq >= 38) {
+      let minRoadDist = Infinity;
+      for (const e of finalEdges) {
+        const a = finalNodes.get(e.from);
+        const b = finalNodes.get(e.to);
+        const res = pointToSegmentDist({ x: cx, y: cy }, a, b);
+        if (res.dist < minRoadDist) minRoadDist = res.dist;
+      }
+      if (minRoadDist >= 9 && minRoadDist <= 120) {
+        const tooClose = buildSlots.some((s) => Math.hypot(s.x - cx, s.y - cy) < 28);
+        if (!tooClose) {
+          const slot = {
+            id: `slot_${buildSlots.length + 1}`,
+            x: cx,
+            y: cy,
+            buildingId: bObj.id,
+            name: bObj.name || `大樓天台 #${buildSlots.length + 1}`,
+            levels,
+            rangeBonus: levels >= 20 ? 1.15 : levels >= 10 ? 1.07 : 1.0,
+            towerId: null,
+          };
+          bObj.slotId = slot.id;
+          buildSlots.push(slot);
+        }
+      }
+    }
+  }
+
+  // Fallback synthetic rooftop pads if live OSM area has sparse building data
+  if (buildSlots.length < 8) {
+    for (const e of finalEdges) {
+      if (e.length < 36) continue;
+      const a = finalNodes.get(e.from);
+      const b = finalNodes.get(e.to);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const nx = -(b.y - a.y) / e.length;
+      const ny = (b.x - a.x) / e.length;
+      for (const side of [-1, 1]) {
+        const sx = mx + nx * 24 * side;
+        const sy = my + ny * 24 * side;
+        if (Math.hypot(sx - hqNode.x, sy - hqNode.y) < 42) continue;
+        const overlapsRoad = finalEdges.some((oe) => {
+          const oa = finalNodes.get(oe.from);
+          const ob = finalNodes.get(oe.to);
+          return pointToSegmentDist({ x: sx, y: sy }, oa, ob).dist < 14;
+        });
+        const overlapsSlot = buildSlots.some((s) => Math.hypot(s.x - sx, s.y - sy) < 38);
+        if (!overlapsRoad && !overlapsSlot) {
+          const bId = 900000 + buildSlots.length;
+          const half = 12;
+          const pts = [
+            { x: sx - half, y: sy - half },
+            { x: sx + half, y: sy - half },
+            { x: sx + half, y: sy + half },
+            { x: sx - half, y: sy + half },
+          ];
+          const slotId = `slot_${buildSlots.length + 1}`;
+          buildings.push({
+            id: bId,
+            name: `街區建築 #${buildSlots.length + 1}`,
+            points: pts,
+            cx: sx,
+            cy: sy,
+            minX: sx - half,
+            maxX: sx + half,
+            minY: sy - half,
+            maxY: sy + half,
+            radius: 17,
+            levels: 7,
+            shadowOffset: 8,
+            roofTint: '#3c4654',
+            hvacCount: 1,
+            hasHelipad: false,
+            initialCitizens: 18,
+            slotId,
+          });
+          buildSlots.push({
+            id: slotId,
+            x: sx,
+            y: sy,
+            buildingId: bId,
+            name: `大樓天台 #${buildSlots.length + 1}`,
+            levels: 7,
+            rangeBonus: 1.0,
+            towerId: null,
+          });
+        }
+        if (buildSlots.length >= 22) break;
+      }
+      if (buildSlots.length >= 22) break;
+    }
+  }
+
+  const waterPolygons = [];
+  for (const ww of waterWays) {
+    const pts = ww.nodes.map((nid) => rawNodes.get(nid)).filter(Boolean).map((n) => ({ x: n.x, y: n.y }));
+    if (pts.length >= 3) waterPolygons.push({ name: ww.tags.name || '水域', points: pts });
+  }
+
+  const parkPolygons = [];
+  for (const pw of parkWays) {
+    const pts = pw.nodes.map((nid) => rawNodes.get(nid)).filter(Boolean).map((n) => ({ x: n.x, y: n.y }));
+    if (pts.length >= 3) parkPolygons.push({ name: pw.tags.name || '公園綠地', points: pts });
+  }
+
+  // Deduplicate road labels
+  const dedupLabels = [];
+  const seenNames = new Set();
+  for (const rl of roadLabels) {
+    if (seenNames.has(rl.name)) continue;
+    seenNames.add(rl.name);
+    dedupLabels.push(rl);
+  }
+
+  return {
+    id: osmData.id,
+    meta,
+    centerLat,
+    centerLon,
+    nodes: finalNodes,
+    edges: finalEdges,
+    edgeById: new Map(finalEdges.map((e) => [e.id, e])),
+    hqNode,
+    spawnNodeIds,
+    roundabouts,
+    flowField,
+    buildings,
+    buildSlots,
+    waterPolygons,
+    parkPolygons,
+    roadLabels: dedupLabels,
+    bounds: { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY },
+    tierConfig: ROAD_TIER_CONFIG,
+  };
+}
+
+
+  // === src/engine/game.js ===
+/**
+ * Last Guy × Tower Defense Real-Time Simulation Engine
+ * - 360° Free-Roam Hero movement with smooth polygon building wall-sliding
+ * - Hundreds of glowing white-dot rescued citizens streaming behind the hero
+ * - Building proximity lure + signature 360° Building Encirclement mass-rescue!
+ * - Giant pulsing red-glowing monsters patrolling avenues & assaulting Safe Zone
+ * - Mid-line monster cuts scatter trailing citizens in panic (re-collectable, no instant Game Over!)
+ * - Rooftop defense turrets funded by evacuating citizen chains to the Safe Zone
+ */
+
+
+
+const MAX_LINE_CITIZENS = 360;
+const TRAIL_STEP_METERS = 2.0;
+
+function pointInPolygon(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x, yi = pts[i].y;
+    const xj = pts[j].x, yj = pts[j].y;
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function closestPointOnSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return { x: ax, y: ay, dist: Math.hypot(px - ax, py - ay) };
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const x = ax + t * dx;
+  const y = ay + t * dy;
+  return { x, y, dist: Math.hypot(px - x, py - y) };
+}
+
+function resolveCircleBuildings(x, y, radius, buildings) {
+  let rx = x;
+  let ry = y;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const b of buildings) {
+      if (rx + radius < b.minX || rx - radius > b.maxX || ry + radius < b.minY || ry - radius > b.maxY) {
+        continue;
+      }
+      const pts = b.points;
+      const inside = pointInPolygon(rx, ry, pts);
+      let bestDist = Infinity;
+      let bestPt = null;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const c = pts[(i + 1) % pts.length];
+        const res = closestPointOnSegment(rx, ry, a.x, a.y, c.x, c.y);
+        if (res.dist < bestDist) {
+          bestDist = res.dist;
+          bestPt = res;
+        }
+      }
+      if (!bestPt) continue;
+      if (inside) {
+        const dx = bestPt.x - rx;
+        const dy = bestPt.y - ry;
+        const len = Math.hypot(dx, dy) || 1;
+        rx = bestPt.x + (dx / len) * (radius + 0.5);
+        ry = bestPt.y + (dy / len) * (radius + 0.5);
+      } else if (bestDist < radius) {
+        const dx = rx - bestPt.x;
+        const dy = ry - bestPt.y;
+        const len = Math.hypot(dx, dy) || 1;
+        rx = bestPt.x + (dx / len) * radius;
+        ry = bestPt.y + (dy / len) * radius;
+      }
+    }
+  }
+  return { x: rx, y: ry };
+}
+
+function normalizeAngleDelta(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+class StreetViperGame {
+  constructor(compiledMap, callbacks = {}) {
+    this.map = compiledMap;
+    this.callbacks = callbacks;
+    this.reset(Boolean(callbacks.startWithTutorial));
+  }
+
+  reset(withTutorial = false) {
+    this.time = 0;
+    this.status = 'playing'; // 'playing' | 'victory' | 'gameover'
+    this.endless = false;
+    this.paused = false;
+
+    // Interactive 4-step Last Guy tutorial
+    this.tutorial = {
+      active: Boolean(withTutorial),
+      step: 0, // 0: rescue 10+ citizens, 1: escort chain to Safe Zone, 2: build rooftop turret, 3: launch wave
+      peakLine: 0,
+    };
+
+    // Economy, Rescue Telemetry & Safe Zone HP
+    this.money = 120;
+    this.totalBanked = 0;
+    this.totalRescued = 0;
+    this.maxLineLength = 0;
+    this.encirclements = 0;
+    this.kills = 0;
+    this.hqHp = 20;
+    this.hqMaxHp = 20;
+    this.score = 0;
+
+    // Wave Director
+    this.wave = 0;
+    this.maxWaves = 10;
+    this.waveState = 'prep';
+    this.waveTimer = 5.0;
+    this.spawnQueue = [];
+
+    // Dynamic Building Citizen Populations & Encirclement Progress
+    this.buildingStates = new Map();
+    for (const b of this.map.buildings) {
+      this.buildingStates.set(b.id, {
+        citizens: b.initialCitizens,
+        maxCitizens: b.initialCitizens,
+        lureAccum: 0,
+        lastAngle: null,
+        sweptAngle: 0,
+        encircledFlash: 0,
+        refillTimer: 22 + Math.random() * 18,
+      });
+    }
+
+    // Clear rooftop slots
+    for (const s of this.map.buildSlots) s.towerId = null;
+
+    // Entities
+    this.towers = [];
+    this.monsters = [];
+    this.line = []; // Rescued white-dot citizens following hero: [{ x, y, latOff, phase }]
+    this.scattered = []; // Panicked citizens knocked loose from a cut line: [{ x, y, vx, vy, ttl }]
+    this.evacDots = []; // White dots visually flying into Safe Zone beam
+    this.projectiles = [];
+    this.beams = [];
+    this.particles = [];
+    this.floatTexts = [];
+    this.screenShake = 0;
+
+    // UI selection & UX controls
+    this.selectedTowerType = 'pulse';
+    this.selectedTowerId = null;
+    this.hoveredSlotId = null;
+    this.gameSpeed = 1;
+    this.thermalLatch = false;
+    this.toast = null; // { text, kind, timer, maxTimer }
+
+    // Input state
+    this.input = { up: false, down: false, left: false, right: false, sprint: false, thermal: false };
+
+    // Initialize Free-Roam Hero right beside the Safe Evacuation Zone
+    const hq = this.map.hqNode;
+    this.hero = {
+      x: hq.x,
+      y: hq.y - 20,
+      vx: 0,
+      vy: 0,
+      angle: -Math.PI / 2,
+      baseSpeed: 78,
+      sprintSpeed: 128,
+      stamina: 100,
+      sprinting: false,
+      invulnTimer: 1.5,
+      trail: [{ x: hq.x, y: hq.y - 20, cumDist: 0 }],
+      totalDist: 0,
+      evacAccum: 0,
+      evacBatchMult: 1.0,
+      evacBatchCount: 0,
+      evacBatchCash: 0,
+    };
+
+    // Spawn 2 iconic patrolling Giant Red-Glowing Monsters right away (signature Last Guy tension!)
+    this.spawnInitialPatrolMonsters();
+  }
+
+  spawnInitialPatrolMonsters() {
+    const hq = this.map.hqNode;
+    // Find 2 distinct road nodes 140m ~ 280m from Safe Zone (preferring roundabouts / central avenues!)
+    const candidates = [...this.map.nodes.values()]
+      .filter((n) => {
+        const d = Math.hypot(n.x - hq.x, n.y - hq.y);
+        return d >= 135 && d <= 290 && n.degree >= 3;
+      })
+      .sort((a, b) => Math.hypot(a.x - hq.x, a.y - hq.y) - Math.hypot(b.x - hq.x, b.y - hq.y));
+
+    const chosen = [];
+    for (const c of candidates) {
+      if (chosen.every((p) => Math.hypot(p.x - c.x, p.y - c.y) > 130)) {
+        chosen.push(c);
+        if (chosen.length >= 2) break;
+      }
+    }
+
+    chosen.forEach((node, idx) => {
+      const type = idx === 0 ? 'behemoth' : 'stalker';
+      this.createMonster(type, node.id, 'patrol', 1.0);
+    });
+  }
+
+  createMonster(type, startNodeId, role = 'assault', hpScale = 1.0) {
+    const def = MONSTER_DEFS[type];
+    const startNode = this.map.nodes.get(startNodeId);
+    if (!startNode || startNode.adj.length === 0) return null;
+
+    let nextNodeId;
+    let edge;
+    if (role === 'assault') {
+      nextNodeId = this.map.flowField.nextNode.get(startNodeId);
+      const eid = this.map.flowField.nextEdge.get(startNodeId);
+      edge = eid ? this.map.edgeById.get(eid) : null;
+    }
+    if (!nextNodeId || !edge) {
+      const pick = startNode.adj[Math.floor(Math.random() * startNode.adj.length)];
+      nextNodeId = pick.to;
+      edge = pick.edge;
+    }
+
+    const hp = Math.round(def.hp * hpScale);
+    const m = {
+      id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type,
+      def,
+      role, // 'patrol' (prowls streets/roundabouts) | 'assault' (marches on Safe Zone)
+      hp,
+      maxHp: hp,
+      fromNodeId: startNodeId,
+      toNodeId: nextNodeId,
+      edge,
+      distAlongEdge: 0,
+      x: startNode.x,
+      y: startNode.y,
+      angle: 0,
+      slowTimer: 0,
+      slowFactor: 1,
+      stunTimer: 0,
+      hitFlash: 0,
+      pulsePhase: Math.random() * Math.PI * 2,
+      distToHq: this.map.flowField.dist.get(startNodeId) || 400,
+    };
+    this.monsters.push(m);
+    return m;
+  }
+
+  // --- Input & Controls ---
+  setKey(key, isDown) {
+    const k = key.toLowerCase();
+    if (k === 'w' || k === 'arrowup') this.input.up = isDown;
+    if (k === 's' || k === 'arrowdown') this.input.down = isDown;
+    if (k === 'a' || k === 'arrowleft') this.input.left = isDown;
+    if (k === 'd' || k === 'arrowright') this.input.right = isDown;
+    if (k === 'shift') this.input.sprint = isDown;
+    if (k === ' ' || k === 'e') this.input.thermal = isDown;
+  }
+
+  // --- Chain Multiplier ---
+  getLineStats() {
+    const count = this.line.length;
+    if (count === 0) return { count: 0, multiplier: 1.0, estimatedCash: 0 };
+    const multiplier = Math.min(3.0, 1 + Math.floor(count / 12) * 0.2);
+    const estimatedCash = Math.round(count * 5 * multiplier);
+    return { count, multiplier, estimatedCash };
+  }
+
+  getTotalTrappedCitizens() {
+    let total = 0;
+    for (const st of this.buildingStates.values()) total += st.citizens;
+    return total;
+  }
+
+  // --- Tower Construction & Management ---
+  selectTowerType(typeId) {
+    if (TOWER_DEFS[typeId]) {
+      this.selectedTowerType = typeId;
+      this.selectedTowerId = null;
+    }
+  }
+
+  clickSlot(slotId) {
+    if (this.status !== 'playing') return { ok: false };
+    const slot = this.map.buildSlots.find((s) => s.id === slotId);
+    if (!slot) return { ok: false };
+
+    if (slot.towerId) {
+      this.selectedTowerId = this.selectedTowerId === slot.towerId ? null : slot.towerId;
+      return { ok: true, action: 'select', towerId: this.selectedTowerId };
+    }
+
+    const def = TOWER_DEFS[this.selectedTowerType];
+    if (!def) return { ok: false };
+    if (this.money < def.cost) {
+      this.addFloatText(slot.x, slot.y - 12, `資金不足 ($${def.cost}) — 先救人回安全區!`, '#ff5c7c');
+      return { ok: false, reason: 'funds' };
+    }
+
+    this.money -= def.cost;
+    const tower = {
+      id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: def.id,
+      slotId: slot.id,
+      x: slot.x,
+      y: slot.y,
+      level: 1,
+      totalSpent: def.cost,
+      rangeBonus: slot.rangeBonus,
+      cooldown: 0,
+      angle: 0,
+      pulseAnim: 0,
+    };
+    slot.towerId = tower.id;
+    this.towers.push(tower);
+    this.selectedTowerId = tower.id;
+    sfx.build();
+    this.spawnBurstParticles(slot.x, slot.y, def.color, 14, 65);
+    this.addFloatText(
+      slot.x,
+      slot.y - 14,
+      slot.rangeBonus > 1.05 ? `${def.shortName} (+高樓射程)` : `${def.shortName} 部署完成`,
+      def.color
+    );
+    if (this.tutorial.active && this.tutorial.step === 2) {
+      this.tutorial.step = 3;
+      sfx.bank(3);
+    }
+    return { ok: true, action: 'build', tower };
+  }
+
+  upgradeSelectedTower() {
+    const t = this.towers.find((x) => x.id === this.selectedTowerId);
+    if (!t || t.level >= 3) return false;
+    const def = TOWER_DEFS[t.type];
+    const cost = def.stats[t.level - 1].upgradeCost;
+    if (this.money < cost) {
+      this.addFloatText(t.x, t.y - 14, `升級需要 $${cost}`, '#ff5c7c');
+      return false;
+    }
+    this.money -= cost;
+    t.totalSpent += cost;
+    t.level += 1;
+    sfx.upgrade();
+    this.spawnBurstParticles(t.x, t.y, '#ffffff', 16, 80);
+    this.addFloatText(t.x, t.y - 16, `LV.${t.level} 強化完成!`, def.color);
+    return true;
+  }
+
+  sellSelectedTower() {
+    const idx = this.towers.findIndex((x) => x.id === this.selectedTowerId);
+    if (idx === -1) return false;
+    const t = this.towers[idx];
+    const refund = Math.round(t.totalSpent * 0.7);
+    this.money += refund;
+    const slot = this.map.buildSlots.find((s) => s.id === t.slotId);
+    if (slot) slot.towerId = null;
+    this.towers.splice(idx, 1);
+    this.selectedTowerId = null;
+    this.addFloatText(t.x, t.y - 12, `拆除回收 +$${refund}`, '#ffd166');
+    return true;
+  }
+
+  skipTutorial(launchNow = false) {
+    this.tutorial.active = false;
+    this.waveTimer = launchNow ? 0.5 : 4.0;
+    if (launchNow && this.wave === 0 && this.waveState === 'prep') {
+      this.startNextWave();
+    }
+  }
+
+  startTutorial() {
+    this.reset(true);
+  }
+
+  triggerNextWaveEarly() {
+    if (this.status !== 'playing' || this.waveState !== 'prep') return;
+    if (this.tutorial.active) {
+      this.skipTutorial(true);
+      return;
+    }
+    if (this.waveTimer > 1.5) {
+      const bonus = Math.round(this.waveTimer * 4);
+      this.money += bonus;
+      this.addFloatText(this.map.hqNode.x, this.map.hqNode.y - 24, `提前迎擊 +$${bonus}`, '#00e68a');
+    }
+    this.startNextWave();
+  }
+
+  continueEndless() {
+    if (this.status === 'victory') {
+      this.endless = true;
+      this.status = 'playing';
+      this.waveState = 'prep';
+      this.waveTimer = 4.5;
+    }
+  }
+
+  cycleSpeed() {
+    const order = [1, 1.5, 2];
+    const idx = order.indexOf(this.gameSpeed);
+    this.gameSpeed = order[(idx + 1) % order.length];
+    sfx.uiClick();
+    this.showToast(`模擬速度：${this.gameSpeed}x`, 'info', 1.4);
+    return this.gameSpeed;
+  }
+
+  toggleThermal() {
+    this.thermalLatch = !this.thermalLatch;
+    sfx.thermalPing(this.thermalLatch);
+    this.showToast(this.thermalLatch ? '熱像儀掃描：已鎖定開啟' : '熱像儀掃描：關閉', 'info', 1.3);
+    return this.thermalLatch;
+  }
+
+  isThermalActive() {
+    return Boolean(this.input.thermal || this.thermalLatch);
+  }
+
+  showToast(text, kind = 'info', duration = 2.4) {
+    this.toast = { text, kind, timer: duration, maxTimer: duration };
+  }
+
+  // --- Wave Director ---
+  startNextWave() {
+    this.wave += 1;
+    this.waveState = 'active';
+    const plan = getWavePlan(this.wave);
+    this.spawnQueue = [];
+    sfx.waveStart();
+
+    for (const g of plan.groups) {
+      const baseDelay = g.delay || 0;
+      for (let i = 0; i < g.count; i++) {
+        this.spawnQueue.push({
+          type: g.type,
+          hpScale: plan.hpScale,
+          at: this.time + baseDelay + i * g.interval,
+          spawnIdx: i,
+        });
+      }
+    }
+    this.spawnQueue.sort((a, b) => a.at - b.at);
+    const isBoss = this.wave % 5 === 0;
+    this.addFloatText(this.map.hqNode.x, this.map.hqNode.y - 32, `⚠ 第 ${this.wave} 波巨怪逼近街區！`, '#ff4757');
+    this.showToast(
+      isBoss ? `⚠ 第 ${this.wave} 波 BOSS：赤紅母體巨怪來襲！` : `⚠ 第 ${this.wave} 波紅光巨怪正逼近安全區`,
+      'danger',
+      isBoss ? 3.4 : 2.5
+    );
+  }
+
+  // --- Main Fixed-Timestep Simulation ---
+  step(dt) {
+    if (this.paused || this.status !== 'playing') return;
+    this.time += dt;
+    if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 26);
+    if (this.toast) {
+      this.toast.timer -= dt;
+      if (this.toast.timer <= 0) this.toast = null;
+    }
+
+    // 1. Wave Director (paused during onboarding tutorial)
+    if (this.waveState === 'prep') {
+      if (!this.tutorial.active) {
+        this.waveTimer -= dt;
+        if (this.waveTimer <= 0) this.startNextWave();
+      }
+    } else {
+      while (this.spawnQueue.length > 0 && this.spawnQueue[0].at <= this.time) {
+        const item = this.spawnQueue.shift();
+        const nodeId = this.map.spawnNodeIds[(item.spawnIdx + this.wave) % this.map.spawnNodeIds.length];
+        this.createMonster(item.type, nodeId, 'assault', item.hpScale);
+      }
+      const assaultAlive = this.monsters.some((m) => m.role === 'assault');
+      if (this.spawnQueue.length === 0 && !assaultAlive) {
+        const clearBonus = 35 + this.wave * 12;
+        this.money += clearBonus;
+        this.score += clearBonus * 4;
+        this.addFloatText(this.map.hqNode.x, this.map.hqNode.y - 28, `第 ${this.wave} 波守住! +$${clearBonus}`, '#00e68a');
+        this.showToast(`第 ${this.wave} 波成功守住！獎勵 +$${clearBonus}`, 'success', 2.4);
+
+        // Keep at least 2 roaming patrol red monsters on the streets for Last Guy tension!
+        const patrolCount = this.monsters.filter((m) => m.role === 'patrol').length;
+        if (patrolCount < 2) this.spawnInitialPatrolMonsters();
+
+        if (!this.endless && this.wave >= this.maxWaves) {
+          this.status = 'victory';
+          if (this.callbacks.onStateChange) this.callbacks.onStateChange(this.status);
+          return;
+        }
+        this.waveState = 'prep';
+        this.waveTimer = 6.5;
+      }
+    }
+
+    // 2. Free-Roam Hero Movement & Building Rescue / Encirclement
+    this.updateHero(dt);
+    this.updateBuildingsAndRescue(dt);
+
+    // 3. Flowing White-Dot Citizen Crowd & Scattered Panic Recovery
+    this.updateCitizenChain(dt);
+    this.updateScatteredCitizens(dt);
+    this.updateEvacuation(dt);
+
+    // 4. Giant Red-Glowing Monsters
+    this.updateMonsters(dt);
+
+    // 5. Rooftop Defense Turrets & Combat
+    this.updateTowers(dt);
+    this.updateProjectiles(dt);
+    this.updateVisualFx(dt);
+  }
+
+  recordHeroTrail(x, y) {
+    const tr = this.hero.trail;
+    const prev = tr[tr.length - 1];
+    const seg = prev ? Math.hypot(x - prev.x, y - prev.y) : 0;
+    if (seg < TRAIL_STEP_METERS && tr.length > 0) return;
+    this.hero.totalDist += seg;
+    tr.push({ x, y, cumDist: this.hero.totalDist });
+
+    // Keep plenty of trail length for up to 360+ citizens!
+    const neededLen = Math.max(120, this.line.length * 4.4 + 90);
+    const minDist = this.hero.totalDist - neededLen;
+    while (tr.length > 2 && tr[1].cumDist < minDist) {
+      tr.shift();
+    }
+  }
+
+  sampleTrailAtBackDist(backDist) {
+    const targetDist = this.hero.totalDist - backDist;
+    const tr = this.hero.trail;
+    if (tr.length === 0) return { x: this.hero.x, y: this.hero.y, angle: this.hero.angle };
+    if (targetDist <= tr[0].cumDist) {
+      const a = tr[0];
+      const b = tr[1] || a;
+      return { x: a.x, y: a.y, angle: Math.atan2(b.y - a.y, b.x - a.x) };
+    }
+    for (let i = tr.length - 1; i > 0; i--) {
+      const curr = tr[i];
+      const prev = tr[i - 1];
+      if (targetDist >= prev.cumDist) {
+        const span = Math.max(0.001, curr.cumDist - prev.cumDist);
+        const t = (targetDist - prev.cumDist) / span;
+        return {
+          x: prev.x + (curr.x - prev.x) * t,
+          y: prev.y + (curr.y - prev.y) * t,
+          angle: Math.atan2(curr.y - prev.y, curr.x - prev.x),
+        };
+      }
+    }
+    return { x: this.hero.x, y: this.hero.y, angle: this.hero.angle };
+  }
+
+  updateHero(dt) {
+    const h = this.hero;
+    if (h.invulnTimer > 0) h.invulnTimer = Math.max(0, h.invulnTimer - dt);
+
+    const ix = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
+    const iy = (this.input.down ? 1 : 0) - (this.input.up ? 1 : 0);
+    const mag = Math.hypot(ix, iy);
+
+    const wantsSprint = this.input.sprint && mag > 0.1 && h.stamina > 3;
+    h.sprinting = wantsSprint;
+    if (wantsSprint) {
+      h.stamina = Math.max(0, h.stamina - dt * 38);
+    } else {
+      h.stamina = Math.min(100, h.stamina + dt * 24);
+    }
+
+    const speed = wantsSprint ? h.sprintSpeed : h.baseSpeed;
+    if (mag > 0.05) {
+      const ux = ix / mag;
+      const uy = iy / mag;
+      h.vx = ux * speed;
+      h.vy = uy * speed;
+      h.angle = Math.atan2(uy, ux);
+    } else {
+      h.vx *= 0.72;
+      h.vy *= 0.72;
+    }
+
+    const nextX = h.x + h.vx * dt;
+    const nextY = h.y + h.vy * dt;
+
+    // Keep within playable district bounds + smooth building wall-sliding!
+    const b = this.map.bounds;
+    const clampedX = Math.max(b.minX - 28, Math.min(b.maxX + 28, nextX));
+    const clampedY = Math.max(b.minY - 28, Math.min(b.maxY + 28, nextY));
+    const resolved = resolveCircleBuildings(clampedX, clampedY, 5.5, this.map.buildings);
+
+    h.x = resolved.x;
+    h.y = resolved.y;
+
+    this.recordHeroTrail(h.x, h.y);
+  }
+
+  addCitizenToLine(spawnX, spawnY) {
+    if (this.line.length >= MAX_LINE_CITIZENS) return false;
+    this.line.push({
+      x: spawnX,
+      y: spawnY,
+      latOff: (Math.random() - 0.5) * 7.2,
+      phase: Math.random() * Math.PI * 2,
+    });
+    if (this.line.length > this.maxLineLength) this.maxLineLength = this.line.length;
+    if (this.tutorial.active && this.tutorial.step === 0) {
+      this.tutorial.peakLine = Math.max(this.tutorial.peakLine, this.line.length);
+      if (this.line.length >= 10) {
+        this.tutorial.step = 1;
+        sfx.bank(2);
+      }
+    }
+    return true;
+  }
+
+  updateBuildingsAndRescue(dt) {
+    const h = this.hero;
+    const heroMoving = Math.hypot(h.vx, h.vy) > 10;
+
+    for (const b of this.map.buildings) {
+      const st = this.buildingStates.get(b.id);
+      if (!st) continue;
+      if (st.encircledFlash > 0) st.encircledFlash = Math.max(0, st.encircledFlash - dt);
+
+      // Slowly replenish sheltered survivors over time so long games always have rescues!
+      if (st.citizens < st.maxCitizens && st.maxCitizens > 0) {
+        st.refillTimer -= dt;
+        if (st.refillTimer <= 0) {
+          st.citizens = Math.min(st.maxCitizens, st.citizens + Math.ceil(st.maxCitizens * 0.45));
+          st.refillTimer = 28 + Math.random() * 18;
+        }
+      }
+
+      if (st.citizens <= 0) {
+        st.lastAngle = null;
+        st.sweptAngle = 0;
+        continue;
+      }
+
+      const distToCenter = Math.hypot(h.x - b.cx, h.y - b.cy);
+
+      // 1. Building Encirclement Detector (Signature The Last Guy mechanic!)
+      if (distToCenter <= b.radius + 46) {
+        const ang = Math.atan2(h.y - b.cy, h.x - b.cx);
+        if (st.lastAngle !== null && heroMoving) {
+          const delta = normalizeAngleDelta(ang - st.lastAngle);
+          if (Math.abs(delta) < 1.2) {
+            st.sweptAngle += delta;
+          }
+        }
+        st.lastAngle = ang;
+
+        // Completed ~280° encirclement around building -> MASS RESCUE BURST!
+        if (Math.abs(st.sweptAngle) >= 4.85) {
+          const rescuedNow = st.citizens;
+          st.citizens = 0;
+          st.sweptAngle = 0;
+          st.lastAngle = null;
+          st.encircledFlash = 1.2;
+          this.encirclements += 1;
+          this.score += rescuedNow * 15;
+          sfx.blockSurge();
+          this.screenShake = Math.max(this.screenShake, 5);
+
+          for (let k = 0; k < rescuedNow; k++) {
+            const a = (k / Math.max(1, rescuedNow)) * Math.PI * 2;
+            const px = b.cx + Math.cos(a) * (b.radius + 4);
+            const py = b.cy + Math.sin(a) * (b.radius + 4);
+            this.addCitizenToLine(px, py);
+          }
+          this.spawnBurstParticles(b.cx, b.cy, '#ffffff', 18, 85);
+          this.addFloatText(b.cx, b.cy - 12, `⚡ 包圍救援！全棟 ${rescuedNow} 人加入人龍！`, '#00f0ff');
+          this.showToast(`⚡ 包圍成功！${b.name || '大樓'} 全棟 ${rescuedNow} 人加入人龍`, 'success', 2.4);
+          continue;
+        }
+      } else {
+        st.lastAngle = null;
+        st.sweptAngle *= Math.max(0, 1 - dt * 1.4);
+      }
+
+      // 2. Proximity Sidewalk Lure (citizens stream out when hero walks closely beside building!)
+      if (distToCenter <= b.radius + 22) {
+        // Confirm exact closest edge distance so narrow streets feel great
+        let edgeDist = Infinity;
+        let exitPt = { x: h.x, y: h.y };
+        for (let i = 0; i < b.points.length; i++) {
+          const p1 = b.points[i];
+          const p2 = b.points[(i + 1) % b.points.length];
+          const res = closestPointOnSegment(h.x, h.y, p1.x, p1.y, p2.x, p2.y);
+          if (res.dist < edgeDist) {
+            edgeDist = res.dist;
+            exitPt = res;
+          }
+        }
+        if (edgeDist <= 18) {
+          st.lureAccum += dt * 7.5;
+          while (st.lureAccum >= 1 && st.citizens > 0) {
+            st.lureAccum -= 1;
+            if (this.addCitizenToLine(exitPt.x, exitPt.y)) {
+              st.citizens -= 1;
+              if (this.line.length % 3 === 1) sfx.pickup(Math.min(10, Math.floor(this.line.length / 8)));
+            } else {
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  updateCitizenChain(dt) {
+    const tight = this.hero.sprinting ? 0.34 : 1.0;
+    const spacing = this.hero.sprinting ? 2.4 : 3.4; // Dense flowing ribbon of white dots!
+    const followSpeed = Math.min(1, dt * (this.hero.sprinting ? 18 : 13));
+
+    for (let i = 0; i < this.line.length; i++) {
+      const c = this.line[i];
+      const backDist = 9 + i * spacing;
+      const pt = this.sampleTrailAtBackDist(backDist);
+      const nx = -Math.sin(pt.angle);
+      const ny = Math.cos(pt.angle);
+      const wobble = Math.sin(this.time * 5.2 + c.phase) * 0.9 * tight;
+      const tx = pt.x + nx * (c.latOff * tight + wobble);
+      const ty = pt.y + ny * (c.latOff * tight + wobble);
+
+      c.x += (tx - c.x) * followSpeed;
+      c.y += (ty - c.y) * followSpeed;
+    }
+  }
+
+  updateScatteredCitizens(dt) {
+    const h = this.hero;
+    for (let i = this.scattered.length - 1; i >= 0; i--) {
+      const sc = this.scattered[i];
+      sc.ttl -= dt;
+      if (sc.ttl <= 0) {
+        this.scattered.splice(i, 1);
+        continue;
+      }
+      sc.x += sc.vx * dt;
+      sc.y += sc.vy * dt;
+      sc.vx *= 0.92;
+      sc.vy *= 0.92;
+      const res = resolveCircleBuildings(sc.x, sc.y, 3, this.map.buildings);
+      sc.x = res.x;
+      sc.y = res.y;
+
+      // Re-collect scattered panicked citizens when hero runs close!
+      if (Math.hypot(h.x - sc.x, h.y - sc.y) < 22) {
+        this.scattered.splice(i, 1);
+        this.addCitizenToLine(sc.x, sc.y);
+      }
+    }
+  }
+
+  updateEvacuation(dt) {
+    const h = this.hero;
+    let evacZone = null;
+    let zoneBonus = 1.0;
+
+    if (Math.hypot(h.x - this.map.hqNode.x, h.y - this.map.hqNode.y) <= 46) {
+      evacZone = { x: this.map.hqNode.x, y: this.map.hqNode.y, name: '安全撤離區' };
+    }
+    for (const t of this.towers) {
+      if (t.type !== 'relay') continue;
+      const st = TOWER_DEFS.relay.stats[t.level - 1];
+      if (Math.hypot(h.x - t.x, h.y - t.y) <= st.evacRadius) {
+        evacZone = { x: t.x, y: t.y, name: '前線撤離站' };
+        zoneBonus = Math.max(zoneBonus, st.evacBonus);
+      }
+    }
+
+    if (evacZone && this.line.length > 0) {
+      // Lock in the chain multiplier at the moment evacuation starts so huge lines get FULL combo payout!
+      if (h.evacBatchCount === 0) {
+        h.evacBatchMult = this.getLineStats().multiplier;
+      }
+
+      h.evacAccum += dt * 36; // Rapid-fire pouring of white dots into Safe Zone!
+      while (h.evacAccum >= 1 && this.line.length > 0) {
+        h.evacAccum -= 1;
+        const citizen = this.line.shift();
+        const earn = Math.round(5 * h.evacBatchMult * zoneBonus);
+        this.money += earn;
+        this.totalBanked += earn;
+        this.totalRescued += 1;
+        this.score += earn * 4;
+        h.evacBatchCount += 1;
+        h.evacBatchCash += earn;
+
+        this.evacDots.push({
+          x: citizen.x,
+          y: citizen.y,
+          tx: evacZone.x,
+          ty: evacZone.y,
+          life: 0.28,
+          maxLife: 0.28,
+        });
+
+        if (h.evacBatchCount % 5 === 1) sfx.bank(Math.min(4, Math.ceil(h.evacBatchCount / 10)));
+      }
+
+      // Finished emptying the line into Safe Zone!
+      if (this.line.length === 0 && h.evacBatchCount > 0) {
+        this.spawnBurstParticles(evacZone.x, evacZone.y, '#00e68a', 22, 95);
+        this.addFloatText(
+          evacZone.x,
+          evacZone.y - 24,
+          `${evacZone.name} 救出 ${h.evacBatchCount} 人! +$${h.evacBatchCash} (×${h.evacBatchMult.toFixed(1)})`,
+          '#00e68a'
+        );
+        if (this.tutorial.active && this.tutorial.step <= 1) {
+          this.tutorial.step = this.towers.length > 0 ? 3 : 2;
+        }
+        h.evacBatchCount = 0;
+        h.evacBatchCash = 0;
+      }
+    } else if (h.evacBatchCount > 0) {
+      // Player left zone partway through evacuation — show summary for evacuated batch
+      this.addFloatText(
+        h.x,
+        h.y - 18,
+        `已撤離 ${h.evacBatchCount} 人 +$${h.evacBatchCash}`,
+        '#00e68a'
+      );
+      if (this.tutorial.active && this.tutorial.step <= 1) {
+        this.tutorial.step = this.towers.length > 0 ? 3 : 2;
+      }
+      h.evacBatchCount = 0;
+      h.evacBatchCash = 0;
+    }
+
+    for (let i = this.evacDots.length - 1; i >= 0; i--) {
+      const d = this.evacDots[i];
+      d.life -= dt;
+      d.x += (d.tx - d.x) * Math.min(1, dt * 14);
+      d.y += (d.ty - d.y) * Math.min(1, dt * 14);
+      if (d.life <= 0) this.evacDots.splice(i, 1);
+    }
+  }
+
+  // --- Giant Red-Glowing Monsters ---
+  cutLineAt(cutIndex, monster) {
+    if (cutIndex < 0 || cutIndex >= this.line.length) return;
+    const lost = this.line.splice(cutIndex);
+    this.screenShake = Math.max(this.screenShake, 9);
+    sfx.cargoBurst();
+
+    // Scatter up to 60 visual panicked citizens back onto street (re-collectable!)
+    const maxScatter = Math.min(lost.length, 60);
+    for (let i = 0; i < maxScatter; i++) {
+      const c = lost[i];
+      const ang = Math.atan2(c.y - monster.y, c.x - monster.x) + (Math.random() - 0.5) * 1.4;
+      const sp = 35 + Math.random() * 55;
+      this.scattered.push({
+        x: c.x,
+        y: c.y,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        ttl: 14.0,
+      });
+    }
+    this.spawnBurstParticles(monster.x, monster.y, '#ff2e4c', 16, 85);
+    this.addFloatText(monster.x, monster.y - 20, `💥 人龍被切斷！${lost.length} 人四散快救回！`, '#ff4757');
+  }
+
+  updateMonsters(dt) {
+    const h = this.hero;
+
+    for (let i = this.monsters.length - 1; i >= 0; i--) {
+      const m = this.monsters[i];
+      if (m.hp <= 0) {
+        this.monsters.splice(i, 1);
+        continue;
+      }
+
+      m.pulsePhase += dt * 4.2;
+      if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt * 5);
+      if (m.slowTimer > 0) {
+        m.slowTimer -= dt;
+        if (m.slowTimer <= 0) m.slowFactor = 1;
+      }
+      if (m.stunTimer > 0) {
+        m.stunTimer -= dt;
+        continue;
+      }
+
+      const tierCfg = this.map.tierConfig[m.edge.tier];
+      const stepDist = m.def.speed * tierCfg.enemySpeed * m.slowFactor * dt;
+      m.distAlongEdge += stepDist;
+
+      let removed = false;
+      while (m.distAlongEdge >= m.edge.length) {
+        const overflow = m.distAlongEdge - m.edge.length;
+        const arrivedId = m.toNodeId;
+
+        if (m.role === 'assault' && arrivedId === this.map.hqNode.id) {
+          this.hqHp = Math.max(0, this.hqHp - m.def.hqDamage);
+          this.screenShake = 14;
+          sfx.hqHit();
+          this.spawnBurstParticles(this.map.hqNode.x, this.map.hqNode.y, '#ff1738', 22, 95);
+          this.addFloatText(this.map.hqNode.x, this.map.hqNode.y - 24, `安全區受創 -${m.def.hqDamage}!`, '#ff2e4c');
+          this.monsters.splice(i, 1);
+          removed = true;
+          if (this.hqHp <= 0) {
+            this.status = 'gameover';
+            if (this.callbacks.onStateChange) this.callbacks.onStateChange(this.status);
+          }
+          break;
+        }
+
+        let nextNodeId = null;
+        let nextEdge = null;
+        if (m.role === 'assault') {
+          nextNodeId = this.map.flowField.nextNode.get(arrivedId);
+          const eid = this.map.flowField.nextEdge.get(arrivedId);
+          nextEdge = eid ? this.map.edgeById.get(eid) : null;
+        } else {
+          // Patrol monsters roam freely along avenues & roundabouts without entering Safe Zone!
+          const curNode = this.map.nodes.get(arrivedId);
+          const opts = curNode.adj.filter((nb) => {
+            if (nb.to === this.map.hqNode.id) return false;
+            const n = this.map.nodes.get(nb.to);
+            return Math.hypot(n.x - this.map.hqNode.x, n.y - this.map.hqNode.y) > 78;
+          });
+          const noBack = opts.filter((nb) => nb.to !== m.fromNodeId);
+          const pool = noBack.length > 0 ? noBack : opts.length > 0 ? opts : curNode.adj;
+          const pick = pool[Math.floor(Math.random() * pool.length)];
+          nextNodeId = pick.to;
+          nextEdge = pick.edge;
+        }
+
+        if (!nextNodeId || !nextEdge) {
+          this.monsters.splice(i, 1);
+          removed = true;
+          break;
+        }
+        m.fromNodeId = arrivedId;
+        m.toNodeId = nextNodeId;
+        m.edge = nextEdge;
+        m.distAlongEdge = overflow;
+      }
+
+      if (removed) continue;
+
+      const fromN = this.map.nodes.get(m.fromNodeId);
+      const toN = this.map.nodes.get(m.toNodeId);
+      const frac = Math.max(0, Math.min(1, m.distAlongEdge / Math.max(1, m.edge.length)));
+      m.angle = Math.atan2(toN.y - fromN.y, toN.x - fromN.x);
+      m.x = fromN.x + (toN.x - fromN.x) * frac;
+      m.y = fromN.y + (toN.y - fromN.y) * frac;
+      m.distToHq = Math.max(0, (m.edge.length - m.distAlongEdge) + (this.map.flowField.dist.get(m.toNodeId) || 0));
+
+      // Skip monster collision penalties while in tutorial step 0-2 so learning is frustration-free
+      if (this.tutorial.active) continue;
+
+      // 1. Check collision with Hero (knockback + partial scatter, NO instant Game Over!)
+      if (h.invulnTimer <= 0 && Math.hypot(m.x - h.x, m.y - h.y) < m.def.radius + 6) {
+        h.invulnTimer = 2.0;
+        const pushAng = Math.atan2(h.y - m.y, h.x - m.x);
+        const pushed = resolveCircleBuildings(
+          h.x + Math.cos(pushAng) * 26,
+          h.y + Math.sin(pushAng) * 26,
+          5.5,
+          this.map.buildings
+        );
+        h.x = pushed.x;
+        h.y = pushed.y;
+        if (this.line.length > 0) {
+          this.cutLineAt(Math.max(0, this.line.length - Math.min(12, this.line.length)), m);
+        } else {
+          this.screenShake = 8;
+          sfx.cargoBurst();
+          this.addFloatText(h.x, h.y - 16, '⚡ 遭到巨怪衝擊！', '#ff4757');
+        }
+      }
+
+      // 2. Check if monster slices into the middle of the white-dot human chain!
+      if (this.line.length > 0 && h.invulnTimer <= 0.4) {
+        const hitRad = m.def.radius + 3.5;
+        // Sample every 2nd citizen for ultra-fast O(N) performance even with 350 citizens
+        for (let c = 0; c < this.line.length; c += 2) {
+          const citizen = this.line[c];
+          if (Math.hypot(m.x - citizen.x, m.y - citizen.y) < hitRad) {
+            this.cutLineAt(c, m);
+            h.invulnTimer = 1.2;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  damageMonster(monster, amount, fxColor = '#00f0ff') {
+    if (monster.hp <= 0) return;
+    monster.hp -= amount;
+    monster.hitFlash = 1.0;
+    if (monster.hp <= 0) {
+      this.kills += 1;
+      this.money += monster.def.bounty;
+      this.score += monster.def.bounty * 6;
+      this.spawnBurstParticles(
+        monster.x,
+        monster.y,
+        '#ff2e4c',
+        monster.type === 'overlord' ? 36 : 16,
+        monster.type === 'overlord' ? 120 : 75
+      );
+      this.addFloatText(
+        monster.x,
+        monster.y - 16,
+        `${monster.def.name} 擊倒! +$${monster.def.bounty}`,
+        '#ffd166'
+      );
+      if (monster.type === 'overlord') this.screenShake = 14;
+    } else if (Math.random() < 0.35) {
+      this.particles.push({
+        x: monster.x,
+        y: monster.y,
+        vx: (Math.random() - 0.5) * 45,
+        vy: (Math.random() - 0.5) * 45,
+        color: fxColor,
+        life: 0.22,
+        maxLife: 0.22,
+        size: 2.5,
+      });
+    }
+  }
+
+  // --- Rooftop Defense Turrets ---
+  updateTowers(dt) {
+    for (const t of this.towers) {
+      if (t.pulseAnim > 0) t.pulseAnim = Math.max(0, t.pulseAnim - dt * 3);
+      const def = TOWER_DEFS[t.type];
+      const st = def.stats[t.level - 1];
+      const range = st.range * t.rangeBonus;
+
+      t.cooldown -= dt;
+      if (t.cooldown > 0) continue;
+
+      // Prioritize assault monsters closest to Safe Zone, then nearby patrol monsters!
+      let bestTarget = null;
+      let bestPriority = Infinity;
+      for (const m of this.monsters) {
+        if (m.hp <= 0) continue;
+        const d = Math.hypot(m.x - t.x, m.y - t.y);
+        if (d > range) continue;
+        const prio = m.role === 'assault' ? m.distToHq : 1000 + d;
+        if (prio < bestPriority) {
+          bestPriority = prio;
+          bestTarget = m;
+        }
+      }
+
+      if (!bestTarget) continue;
+
+      t.cooldown = 1 / st.fireRate;
+      t.angle = Math.atan2(bestTarget.y - t.y, bestTarget.x - t.x);
+      t.pulseAnim = 1.0;
+      sfx.shoot(t.type);
+
+      if (t.type === 'pulse') {
+        this.projectiles.push({
+          x: t.x,
+          y: t.y,
+          vx: Math.cos(t.angle) * 430,
+          vy: Math.sin(t.angle) * 430,
+          targetId: bestTarget.id,
+          damage: st.damage,
+          slow: st.slow,
+          color: def.color,
+          life: 0.8,
+        });
+      } else if (t.type === 'railgun') {
+        const endX = t.x + Math.cos(t.angle) * range * 1.12;
+        const endY = t.y + Math.sin(t.angle) * range * 1.12;
+        const dirX = Math.cos(t.angle);
+        const dirY = Math.sin(t.angle);
+        let hits = 0;
+        for (const m of this.monsters) {
+          if (m.hp <= 0 || hits >= st.pierce) continue;
+          const relX = m.x - t.x;
+          const relY = m.y - t.y;
+          const along = relX * dirX + relY * dirY;
+          if (along < 0 || along > range * 1.15) continue;
+          const perp = Math.abs(relX * -dirY + relY * dirX);
+          if (perp <= m.def.radius + 9) {
+            this.damageMonster(m, st.damage, def.color);
+            hits++;
+          }
+        }
+        this.beams.push({
+          x1: t.x,
+          y1: t.y,
+          x2: endX,
+          y2: endY,
+          color: def.color,
+          width: 4.2,
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      } else if (t.type === 'tesla') {
+        const hitSet = new Set([bestTarget.id]);
+        let curr = bestTarget;
+        let prevX = t.x;
+        let prevY = t.y;
+        let dmg = st.damage;
+        for (let c = 0; c < st.chains && curr; c++) {
+          this.beams.push({
+            x1: prevX,
+            y1: prevY,
+            x2: curr.x,
+            y2: curr.y,
+            color: def.color,
+            width: 2.8,
+            life: 0.2,
+            maxLife: 0.2,
+            jagged: true,
+          });
+          this.damageMonster(curr, dmg, def.color);
+          curr.stunTimer = Math.max(curr.stunTimer, 0.22);
+          dmg *= 0.84;
+          prevX = curr.x;
+          prevY = curr.y;
+
+          let nextM = null;
+          let nextD = 92;
+          for (const cand of this.monsters) {
+            if (cand.hp <= 0 || hitSet.has(cand.id)) continue;
+            const d = Math.hypot(cand.x - curr.x, cand.y - curr.y);
+            if (d < nextD) {
+              nextD = d;
+              nextM = cand;
+            }
+          }
+          if (nextM) hitSet.add(nextM.id);
+          curr = nextM;
+        }
+      } else if (t.type === 'relay') {
+        for (const m of this.monsters) {
+          if (m.hp > 0 && Math.hypot(m.x - t.x, m.y - t.y) <= range) {
+            this.damageMonster(m, st.damage, def.color);
+            m.slowFactor = Math.min(m.slowFactor, 0.65);
+            m.slowTimer = Math.max(m.slowTimer, 1.2);
+          }
+        }
+        this.beams.push({
+          ring: true,
+          x1: t.x,
+          y1: t.y,
+          radius: range,
+          color: def.color,
+          life: 0.28,
+          maxLife: 0.28,
+        });
+      }
+    }
+  }
+
+  updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+      const target = this.monsters.find((m) => m.id === p.targetId && m.hp > 0);
+      if (target) {
+        const ang = Math.atan2(target.y - p.y, target.x - p.x);
+        p.vx = Math.cos(ang) * 440;
+        p.vy = Math.sin(ang) * 440;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      let hit = false;
+      for (const m of this.monsters) {
+        if (m.hp <= 0) continue;
+        if (Math.hypot(m.x - p.x, m.y - p.y) <= m.def.radius + 7) {
+          this.damageMonster(m, p.damage, p.color);
+          if (p.slow) {
+            m.slowFactor = Math.min(m.slowFactor, 1 - p.slow);
+            m.slowTimer = Math.max(m.slowTimer, 1.8);
+          }
+          hit = true;
+          break;
+        }
+      }
+      if (hit) this.projectiles.splice(i, 1);
+    }
+  }
+
+  spawnBurstParticles(x, y, color, count, speed) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.3 + Math.random() * 0.7) * speed;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        color,
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.55,
+        size: 2.2 + Math.random() * 2.2,
+      });
+    }
+  }
+
+  addFloatText(x, y, text, color = '#ffffff') {
+    this.floatTexts.push({ x, y, text, color, life: 1.5, maxLife: 1.5 });
+  }
+
+  updateVisualFx(dt) {
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      this.beams[i].life -= dt;
+      if (this.beams[i].life <= 0) this.beams.splice(i, 1);
+    }
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.floatTexts.length - 1; i >= 0; i--) {
+      const f = this.floatTexts[i];
+      f.y -= dt * 22;
+      f.life -= dt;
+      if (f.life <= 0) this.floatTexts.splice(i, 1);
+    }
+  }
+}
+
+
+  // === src/render/renderer.js ===
+/**
+ * Satellite Aerial Map + Thermal Vision Renderer (Inspired by PS3 "The Last Guy")
+ * - Aligns live Esri World Imagery satellite tiles (Z=17) to exact OSM metric world coords
+ * - Seamless high-detail photogrammetric aerial city layer underneath (works offline/CSP too!)
+ * - Renders hundreds of glowing white-dot citizens streaming behind the Hero
+ * - Renders giant pulsing red-glowing monsters casting crimson danger light on streets
+ * - Supports Space/E FLIR Thermal Scanner overlay + rooftop defense turrets + interactive tutorial beacons
+ */
+
+
+const TILE_METERS_PER_DEG = 111320;
+const SAT_ZOOM = 17;
+
+function latLonToTileFloat(lat, lon, z) {
+  const n = Math.pow(2, z);
+  const x = ((lon + 180) / 360) * n;
+  const latRad = (lat * Math.PI) / 180;
+  const y = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+  return { x, y };
+}
+
+function tileToLatLon(tx, ty, z) {
+  const n = Math.pow(2, z);
+  const lon = (tx / n) * 360 - 180;
+  const latRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n)));
+  const lat = (latRad * 180) / Math.PI;
+  return { lat, lon };
+}
+
+class CyberMapRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.width = 1280;
+    this.height = 720;
+
+    this.satelliteEnabled = true;
+    this.satelliteTilesLoaded = 0;
+    this.tileCache = new Map();
+
+    this.cam = {
+      x: 0,
+      y: 0,
+      zoom: 1.0,
+      targetZoom: 1.0,
+      minZoom: 0.48,
+      maxZoom: 2.6,
+      followHero: false,
+    };
+  }
+
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    this.width = Math.max(320, Math.floor(rect.width));
+    this.height = Math.max(240, Math.floor(rect.height));
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.floor(this.width * this.dpr);
+    this.canvas.height = Math.floor(this.height * this.dpr);
+  }
+
+  fitToMap(map) {
+    const b = map.bounds;
+    const topSafe = 68;
+    const bottomSafe = 118;
+    const sideSafe = 48;
+    const availW = Math.max(260, this.width - sideSafe * 2);
+    const availH = Math.max(200, this.height - topSafe - bottomSafe);
+    const spanW = Math.max(220, b.width + 64);
+    const spanH = Math.max(220, b.height + 64);
+    const fitZoom = Math.max(0.48, Math.min(1.55, Math.min(availW / spanW, availH / spanH)));
+    const verticalOffsetWorld = (bottomSafe - topSafe) / (2 * fitZoom);
+    this.cam.x = (b.minX + b.maxX) / 2;
+    this.cam.y = (b.minY + b.maxY) / 2 + verticalOffsetWorld;
+    this.cam.zoom = fitZoom;
+    this.cam.targetZoom = fitZoom;
+    this.preloadSatelliteTiles(map);
+  }
+
+  preloadSatelliteTiles(map) {
+    if (!map || !Number.isFinite(map.centerLat)) return;
+    const c = latLonToTileFloat(map.centerLat, map.centerLon, SAT_ZOOM);
+    const cx = Math.floor(c.x);
+    const cy = Math.floor(c.y);
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dy = -3; dy <= 3; dy++) {
+        const tx = cx + dx;
+        const ty = cy + dy;
+        const key = `${SAT_ZOOM}/${tx}/${ty}`;
+        if (this.tileCache.has(key)) continue;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        const entry = { img, ready: false, failed: false, tx, ty };
+        img.onload = () => {
+          entry.ready = true;
+          this.satelliteTilesLoaded += 1;
+        };
+        img.onerror = () => {
+          entry.failed = true;
+        };
+        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${SAT_ZOOM}/${ty}/${tx}`;
+        this.tileCache.set(key, entry);
+      }
+    }
+  }
+
+  screenToWorld(sx, sy) {
+    return {
+      x: (sx - this.width / 2) / this.cam.zoom + this.cam.x,
+      y: (sy - this.height / 2) / this.cam.zoom + this.cam.y,
+    };
+  }
+
+  adjustZoom(delta, anchorScreenX = this.width / 2, anchorScreenY = this.height / 2) {
+    const before = this.screenToWorld(anchorScreenX, anchorScreenY);
+    const factor = delta < 0 ? 1.14 : 1 / 1.14;
+    this.cam.targetZoom = Math.max(this.cam.minZoom, Math.min(this.cam.maxZoom, this.cam.targetZoom * factor));
+    this.cam.zoom = this.cam.targetZoom;
+    const after = this.screenToWorld(anchorScreenX, anchorScreenY);
+    this.cam.x += before.x - after.x;
+    this.cam.y += before.y - after.y;
+  }
+
+  panByScreen(dx, dy) {
+    this.cam.followHero = false;
+    this.cam.x -= dx / this.cam.zoom;
+    this.cam.y -= dy / this.cam.zoom;
+  }
+
+  render(game) {
+    const ctx = this.ctx;
+    const map = game.map;
+    const thermal = game.isThermalActive ? game.isThermalActive() : game.input.thermal;
+
+    if (this.cam.followHero) {
+      this.cam.x += (game.hero.x - this.cam.x) * 0.14;
+      this.cam.y += (game.hero.y - this.cam.y) * 0.14;
+    }
+
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+
+    // 1. Aerial Urban Ground Base (Satellite Slate-Concrete)
+    ctx.fillStyle = thermal ? '#050c1b' : '#1b222c';
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    const shakeX = game.screenShake > 0 ? (Math.random() - 0.5) * game.screenShake : 0;
+    const shakeY = game.screenShake > 0 ? (Math.random() - 0.5) * game.screenShake : 0;
+    ctx.translate(this.width / 2 + shakeX, this.height / 2 + shakeY);
+    ctx.scale(this.cam.zoom, this.cam.zoom);
+    ctx.translate(-this.cam.x, -this.cam.y);
+
+    // 2. Live Esri High-Resolution Satellite Aerial Tiles (if available online!)
+    const drewLiveSat = this.satelliteEnabled && this.drawSatelliteTiles(ctx, map, thermal);
+
+    // 3. Water & Parks
+    this.drawWaterAndParks(ctx, map, game.time, drewLiveSat);
+
+    // 4. Photogrammetric Aerial Streets, Crosswalks & Roundabouts
+    this.drawAerialRoads(ctx, map, drewLiveSat, thermal);
+
+    // 5. Real Buildings with Directional Sunlight Shadows & Rooftop Details
+    this.drawAerialBuildings(ctx, map, game, drewLiveSat, thermal);
+
+    // 6. Street Labels
+    this.drawRoadLabels(ctx, map);
+
+    // 7. Thermal Scanner Dark Wash (when Space/E held -> makes white crowd & orange heat POP!)
+    if (thermal) {
+      ctx.fillStyle = 'rgba(4, 15, 36, 0.52)';
+      ctx.fillRect(map.bounds.minX - 400, map.bounds.minY - 400, map.bounds.width + 800, map.bounds.height + 800);
+    }
+
+    // 8. Trapped Citizen Thermal Signatures & Encirclement Progress Rings
+    this.drawBuildingCitizenHeat(ctx, map, game, thermal);
+
+    // 9. Perimeter Monster Entry Gateways & Safe Evacuation Zone
+    this.drawSpawnGateways(ctx, map, game);
+    this.drawSafeZone(ctx, map, game);
+
+    // 10. Clickable Rooftop Turret Slots & Built Defense Turrets
+    this.drawBuildSlots(ctx, map, game);
+    this.drawTowers(ctx, game);
+
+    // 11. THE LAST GUY SIGNATURE: Flowing White-Dot Citizen Chain + Scattered Panicked Dots + Hero!
+    this.drawCitizenCrowdAndHero(ctx, game);
+
+    // 12. THE LAST GUY SIGNATURE: Giant Pulsing Red-Glowing Monsters!
+    this.drawRedMonsters(ctx, game, thermal);
+
+    // 13. Combat Beams, Projectiles, Particles & Floating Callouts
+    this.drawBeamsAndProjectiles(ctx, game);
+    this.drawParticlesAndText(ctx, game);
+
+    // 14. Interactive Tutorial On-Map Beacons
+    if (game.tutorial && game.tutorial.active) {
+      this.drawTutorialGuides(ctx, game);
+    }
+
+    ctx.restore();
+
+    // 15. Screen-space Cinematic Aerial Vignette & Thermal Sweep Bar
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+    const vig = ctx.createRadialGradient(
+      this.width / 2,
+      this.height / 2,
+      Math.min(this.width, this.height) * 0.34,
+      this.width / 2,
+      this.height / 2,
+      Math.max(this.width, this.height) * 0.72
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, thermal ? 'rgba(2, 10, 26, 0.58)' : 'rgba(3, 6, 12, 0.44)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    if (thermal) {
+      const scanY = ((game.time * 180) % (this.height + 60)) - 30;
+      const sg = ctx.createLinearGradient(0, scanY - 24, 0, scanY + 24);
+      sg.addColorStop(0, 'rgba(0, 240, 255, 0)');
+      sg.addColorStop(0.5, 'rgba(0, 240, 255, 0.14)');
+      sg.addColorStop(1, 'rgba(0, 240, 255, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, scanY - 24, this.width, 48);
+    }
+    ctx.restore();
+  }
+
+  drawSatelliteTiles(ctx, map, thermal) {
+    const cosLat = Math.cos((map.centerLat * Math.PI) / 180);
+    const c = latLonToTileFloat(map.centerLat, map.centerLon, SAT_ZOOM);
+    const cx = Math.floor(c.x);
+    const cy = Math.floor(c.y);
+    let anyDrawn = false;
+
+    ctx.save();
+    // Slightly grade satellite imagery so white dots & crimson monsters pop vividly like PS3 The Last Guy
+    ctx.globalAlpha = thermal ? 0.45 : 0.88;
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dy = -3; dy <= 3; dy++) {
+        const key = `${SAT_ZOOM}/${cx + dx}/${cy + dy}`;
+        const entry = this.tileCache.get(key);
+        if (!entry || !entry.ready) continue;
+        const nw = tileToLatLon(entry.tx, entry.ty, SAT_ZOOM);
+        const se = tileToLatLon(entry.tx + 1, entry.ty + 1, SAT_ZOOM);
+        const x1 = (nw.lon - map.centerLon) * cosLat * TILE_METERS_PER_DEG;
+        const y1 = -(nw.lat - map.centerLat) * TILE_METERS_PER_DEG;
+        const x2 = (se.lon - map.centerLon) * cosLat * TILE_METERS_PER_DEG;
+        const y2 = -(se.lat - map.centerLat) * TILE_METERS_PER_DEG;
+        ctx.drawImage(entry.img, x1, y1, x2 - x1, y2 - y1);
+        anyDrawn = true;
+      }
+    }
+    if (anyDrawn && !thermal) {
+      // Subtle atmospheric dark vignette grade over real satellite tiles for high-contrast gameplay readability
+      ctx.fillStyle = 'rgba(8, 13, 22, 0.34)';
+      ctx.fillRect(map.bounds.minX - 500, map.bounds.minY - 500, map.bounds.width + 1000, map.bounds.height + 1000);
+    }
+    ctx.restore();
+    return anyDrawn;
+  }
+
+  drawWaterAndParks(ctx, map, time, drewLiveSat) {
+    ctx.save();
+    for (const wp of map.waterPolygons) {
+      ctx.beginPath();
+      wp.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fillStyle = drewLiveSat ? 'rgba(12, 62, 88, 0.22)' : '#13374c';
+      ctx.fill();
+      ctx.strokeStyle = `rgba(94, 210, 240, ${0.28 + Math.sin(time * 2) * 0.08})`;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+    for (const pk of map.parkPolygons) {
+      ctx.beginPath();
+      pk.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fillStyle = drewLiveSat ? 'rgba(26, 72, 46, 0.15)' : '#1e3a2b';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawAerialRoads(ctx, map, drewLiveSat, thermal) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // When live satellite imagery is active, render subtle crisp road alignment guides;
+    // when using our procedural aerial ortho-photo base, render full realistic asphalt + sidewalks + crosswalks!
+    const order = ['pedestrian', 'tertiary', 'secondary', 'primary'];
+
+    if (!drewLiveSat) {
+      // Sidewalk concrete borders
+      for (const tier of order) {
+        const tierEdges = map.edges.filter((e) => e.tier === tier);
+        if (!tierEdges.length) continue;
+        ctx.beginPath();
+        for (const e of tierEdges) {
+          const a = map.nodes.get(e.from);
+          const b = map.nodes.get(e.to);
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+        }
+        ctx.strokeStyle = thermal ? '#13233b' : '#333d4a';
+        ctx.lineWidth = tierEdges[0].width + 5;
+        ctx.stroke();
+
+        // Dark asphalt surface
+        ctx.strokeStyle = thermal ? '#0b1629' : tier === 'pedestrian' ? '#2c343f' : '#20262f';
+        ctx.lineWidth = tierEdges[0].width;
+        ctx.stroke();
+
+        // Crisp road lane markings
+        if (tier === 'primary' || tier === 'secondary') {
+          ctx.strokeStyle = tier === 'primary' ? 'rgba(245, 194, 86, 0.45)' : 'rgba(220, 232, 245, 0.28)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([7, 8]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (tier === 'pedestrian') {
+          ctx.strokeStyle = 'rgba(148, 184, 178, 0.2)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    } else {
+      // Subtle translucent tactical edge overlay over real satellite streets
+      for (const tier of order) {
+        const tierEdges = map.edges.filter((e) => e.tier === tier);
+        if (!tierEdges.length) continue;
+        ctx.beginPath();
+        for (const e of tierEdges) {
+          const a = map.nodes.get(e.from);
+          const b = map.nodes.get(e.to);
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+        }
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = tierEdges[0].width * 0.65;
+        ctx.stroke();
+      }
+    }
+
+    // Iconic Urban Roundabouts (西門圓環 / 香堤圓環廣場)
+    for (const rb of map.roundabouts) {
+      ctx.beginPath();
+      ctx.arc(rb.x, rb.y, rb.radius + 7, 0, Math.PI * 2);
+      ctx.fillStyle = drewLiveSat ? 'rgba(255, 255, 255, 0.08)' : '#20262f';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(245, 210, 120, 0.35)';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Central landscaped roundabout island
+      ctx.beginPath();
+      ctx.arc(rb.x, rb.y, rb.radius * 0.56, 0, Math.PI * 2);
+      ctx.fillStyle = drewLiveSat ? 'rgba(34, 92, 58, 0.4)' : '#234733';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(180, 210, 190, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  drawAerialBuildings(ctx, map, game, drewLiveSat, thermal) {
+    ctx.save();
+    for (const b of map.buildings) {
+      const pts = b.points;
+      const st = game.buildingStates.get(b.id);
+      const isHovered = b.slotId && game.hoveredSlotId === b.slotId;
+      const sh = b.shadowOffset;
+
+      if (!drewLiveSat) {
+        // Directional aerial sunlight cast shadow (classic satellite photography depth!)
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x + sh, p.y + sh * 0.85) : ctx.lineTo(p.x + sh, p.y + sh * 0.85)));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(4, 7, 13, 0.52)';
+        ctx.fill();
+      }
+
+      // Main roof polygon
+      ctx.beginPath();
+      pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+
+      if (st && st.encircledFlash > 0) {
+        ctx.fillStyle = `rgba(0, 240, 255, ${0.35 * st.encircledFlash})`;
+      } else if (drewLiveSat) {
+        ctx.fillStyle = isHovered ? 'rgba(0, 240, 255, 0.22)' : 'rgba(15, 23, 38, 0.28)';
+      } else {
+        ctx.fillStyle = isHovered ? 'rgba(48, 86, 118, 0.95)' : thermal ? '#111d33' : b.roofTint;
+      }
+      ctx.fill();
+
+      // Parapet rooftop border
+      ctx.strokeStyle = isHovered
+        ? '#00f0ff'
+        : st && st.encircledFlash > 0
+        ? '#00f0ff'
+        : drewLiveSat
+        ? 'rgba(200, 225, 255, 0.26)'
+        : 'rgba(175, 195, 215, 0.28)';
+      ctx.lineWidth = isHovered ? 2.0 : 1.1;
+      ctx.stroke();
+
+      // Procedural aerial rooftop architecture (HVAC boxes / Helipad on skyscrapers)
+      if (!drewLiveSat && !thermal) {
+        ctx.fillStyle = 'rgba(20, 28, 38, 0.45)';
+        ctx.strokeStyle = 'rgba(200, 215, 230, 0.16)';
+        ctx.lineWidth = 0.8;
+        const inset = Math.min(8, b.radius * 0.24);
+        ctx.fillRect(b.cx - inset, b.cy - inset * 0.7, inset * 2, inset * 1.4);
+        ctx.strokeRect(b.cx - inset, b.cy - inset * 0.7, inset * 2, inset * 1.4);
+
+        if (b.hasHelipad) {
+          ctx.beginPath();
+          ctx.arc(b.cx, b.cy, Math.min(13, b.radius * 0.36), 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+
+      // Landmark label on major named buildings
+      if (b.name && (this.cam.zoom >= 0.82 || b.levels >= 38 || isHovered)) {
+        ctx.fillStyle = isHovered ? '#ffffff' : 'rgba(220, 234, 248, 0.78)';
+        ctx.font = `${b.levels >= 38 ? '700 9.5px' : '600 8.2px'} system-ui, -apple-system, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.name, b.cx, b.cy + Math.min(20, b.radius * 0.48));
+      }
+    }
+    ctx.restore();
+  }
+
+  drawBuildingCitizenHeat(ctx, map, game, thermal) {
+    ctx.save();
+    for (const b of map.buildings) {
+      const st = game.buildingStates.get(b.id);
+      if (!st || st.citizens <= 0) continue;
+
+      const pulse = 0.65 + Math.sin(game.time * 4.5 + b.id) * 0.35;
+
+      // Thermal flickering orange-white citizen heat dots inside the building!
+      const dotCount = Math.min(12, Math.max(3, Math.ceil(st.citizens / 4)));
+      for (let i = 0; i < dotCount; i++) {
+        const ang = (i * 2.39996) + b.id;
+        const rad = Math.min(b.radius * 0.52, 4 + (i % 4) * 4.2);
+        const dx = b.cx + Math.cos(ang) * rad;
+        const dy = b.cy + Math.sin(ang) * rad;
+        ctx.fillStyle = thermal
+          ? `rgba(255, 225, 110, ${0.85 * pulse})`
+          : `rgba(255, 185, 70, ${0.55 * pulse})`;
+        ctx.beginPath();
+        ctx.arc(dx, dy, thermal ? 2.4 : 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Encirclement progress ring + self-explanatory badge when looping around a building!
+      const sweepRatio = Math.min(1, Math.abs(st.sweptAngle) / 4.85);
+      if (sweepRatio > 0.22) {
+        const ringR = b.radius + 5;
+        // Full dashed guide circle so player sees how much of the loop remains
+        ctx.beginPath();
+        ctx.arc(b.cx, b.cy, ringR, 0, Math.PI * 2);
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.3)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Active glowing cyan progress arc
+        ctx.beginPath();
+        ctx.arc(b.cx, b.cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sweepRatio);
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        // Crisp self-explanatory floating pill ("繞圈全救 65%")
+        const pct = Math.min(99, Math.round(sweepRatio * 100));
+        const hint = `繞圈全救 ${pct}%`;
+        ctx.font = '700 9.5px system-ui, sans-serif';
+        const hw = ctx.measureText(hint).width + 10;
+        const hy = b.cy - ringR - 11;
+        ctx.fillStyle = 'rgba(5, 14, 28, 0.92)';
+        ctx.beginPath();
+        ctx.roundRect(b.cx - hw / 2, hy - 8, hw, 16, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.fillStyle = '#67e8f9';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hint, b.cx, hy);
+      }
+
+      // Crisp trapped population badge
+      const label = `${st.citizens}人`;
+      ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
+      const tw = ctx.measureText(label).width + 8;
+      const bx = b.cx;
+      const by = b.cy - Math.min(15, b.radius * 0.42);
+      ctx.fillStyle = thermal ? 'rgba(255, 120, 20, 0.92)' : 'rgba(10, 16, 26, 0.84)';
+      ctx.beginPath();
+      ctx.roundRect(bx - tw / 2, by - 7.5, tw, 15, 4);
+      ctx.fill();
+      ctx.strokeStyle = thermal ? '#fff3b0' : 'rgba(255, 188, 66, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = thermal ? '#0b0f18' : '#ffd166';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx, by);
+    }
+    ctx.restore();
+  }
+
+  drawRoadLabels(ctx, map) {
+    if (this.cam.zoom < 0.45) return;
+    ctx.save();
+    ctx.font = '600 9.2px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const rl of map.roadLabels) {
+      if (this.cam.zoom < 0.65 && rl.tier !== 'primary' && rl.tier !== 'secondary') continue;
+      ctx.save();
+      ctx.translate(rl.x, rl.y);
+      ctx.rotate(rl.angle);
+      const w = ctx.measureText(rl.name).width + 8;
+      ctx.fillStyle = 'rgba(8, 12, 20, 0.78)';
+      ctx.fillRect(-w / 2, -6.5, w, 13);
+      ctx.fillStyle = rl.tier === 'primary' ? '#ffe0a3' : '#d6e6f5';
+      ctx.fillText(rl.name, 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  drawSpawnGateways(ctx, map, game) {
+    const pulse = 0.5 + Math.sin(game.time * 4.5) * 0.5;
+    ctx.save();
+    for (const sid of map.spawnNodeIds) {
+      const n = map.nodes.get(sid);
+      if (!n) continue;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, 11 + pulse * 5, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 46, 76, ${0.4 + pulse * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff2e4c';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawSafeZone(ctx, map, game) {
+    const hq = map.hqNode;
+    const hpRatio = game.hqHp / game.hqMaxHp;
+    const hasLine = game.line.length > 0;
+    const pulse = Math.sin(game.time * 4.5) * 0.5 + 0.5;
+
+    ctx.save();
+    // Glowing emerald evacuation zone circle
+    const grad = ctx.createRadialGradient(hq.x, hq.y, 6, hq.x, hq.y, 48);
+    grad.addColorStop(0, hasLine ? 'rgba(0, 230, 138, 0.42)' : 'rgba(0, 230, 138, 0.22)');
+    grad.addColorStop(1, 'rgba(0, 230, 138, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(hq.x, hq.y, 48, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(hq.x, hq.y, 44, 0, Math.PI * 2);
+    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = hasLine ? `rgba(0, 255, 160, ${0.65 + pulse * 0.35})` : 'rgba(0, 230, 138, 0.45)';
+    ctx.lineWidth = hasLine ? 2.6 : 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Rotating extraction ring & HP gauge
+    ctx.beginPath();
+    ctx.arc(hq.x, hq.y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hpRatio);
+    ctx.strokeStyle = hpRatio > 0.5 ? '#00e68a' : hpRatio > 0.25 ? '#ffd166' : '#ff2e4c';
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+
+    ctx.fillStyle = '#eafff5';
+    ctx.beginPath();
+    ctx.arc(hq.x, hq.y, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Label
+    const tag = hasLine ? `⬇ 帶人龍進來撤離 (${map.meta.hqName})` : `★ 安全撤離區・${map.meta.hqName}`;
+    ctx.font = '700 10.5px system-ui, sans-serif';
+    const tw = ctx.measureText(tag).width + 12;
+    ctx.fillStyle = 'rgba(6, 14, 22, 0.9)';
+    ctx.fillRect(hq.x - tw / 2, hq.y + 24, tw, 17);
+    ctx.strokeStyle = '#00e68a';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(hq.x - tw / 2, hq.y + 24, tw, 17);
+    ctx.fillStyle = '#a7f3d0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, hq.x, hq.y + 32.5);
+    ctx.restore();
+  }
+
+  drawBuildSlots(ctx, map, game) {
+    const selDef = TOWER_DEFS[game.selectedTowerType];
+    const canAfford = selDef && game.money >= selDef.cost;
+
+    ctx.save();
+    for (const slot of map.buildSlots) {
+      if (slot.towerId) continue;
+      const hovered = game.hoveredSlotId === slot.id;
+
+      if (hovered && selDef) {
+        const previewRange = selDef.stats[0].range * slot.rangeBonus;
+        ctx.beginPath();
+        ctx.arc(slot.x, slot.y, previewRange, 0, Math.PI * 2);
+        ctx.fillStyle = canAfford ? 'rgba(0, 240, 255, 0.1)' : 'rgba(255, 71, 87, 0.1)';
+        ctx.fill();
+        ctx.strokeStyle = canAfford ? selDef.color : '#ff4757';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const r = hovered ? 11 : 7.5;
+      ctx.strokeStyle = hovered
+        ? canAfford
+          ? selDef.color
+          : '#ff4757'
+        : canAfford
+        ? 'rgba(0, 240, 255, 0.65)'
+        : 'rgba(200, 215, 230, 0.3)';
+      ctx.lineWidth = hovered ? 2.2 : 1.3;
+      ctx.beginPath();
+      ctx.arc(slot.x, slot.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(slot.x - 3, slot.y);
+      ctx.lineTo(slot.x + 3, slot.y);
+      ctx.moveTo(slot.x, slot.y - 3);
+      ctx.lineTo(slot.x, slot.y + 3);
+      ctx.stroke();
+
+      if (slot.rangeBonus > 1.05 && hovered) {
+        ctx.fillStyle = '#ffd166';
+        ctx.font = '700 9.5px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`+${Math.round((slot.rangeBonus - 1) * 100)}% 高樓射程`, slot.x, slot.y - 16);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawTowers(ctx, game) {
+    ctx.save();
+    for (const t of game.towers) {
+      const def = TOWER_DEFS[t.type];
+      const st = def.stats[t.level - 1];
+      const range = st.range * t.rangeBonus;
+      const isSelected = game.selectedTowerId === t.id;
+
+      if (isSelected) {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, range, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.1)';
+        ctx.fill();
+        ctx.strokeStyle = def.color;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (t.type === 'relay') {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, st.evacRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = game.line.length > 0 ? 'rgba(0, 230, 138, 0.7)' : 'rgba(0, 230, 138, 0.28)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.fillStyle = '#0d192b';
+      ctx.strokeStyle = isSelected ? '#ffffff' : def.color;
+      ctx.lineWidth = isSelected ? 2.5 : 2;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(t.angle);
+      ctx.fillStyle = def.color;
+      if (t.type === 'railgun') {
+        ctx.fillRect(-3, -3.5, 16, 7);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(6, -1.5, 8, 3);
+      } else if (t.type === 'tesla') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.5 + t.pulseAnim * 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (t.type === 'relay') {
+        ctx.rotate(game.time * 1.4);
+        ctx.strokeStyle = def.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-5, -5, 10, 10);
+      } else {
+        ctx.fillRect(-2, -2.5, 13, 5);
+      }
+      ctx.restore();
+
+      for (let lv = 0; lv < t.level; lv++) {
+        const px = t.x - (t.level - 1) * 4 + lv * 8;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, t.y + 15, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * THE LAST GUY SIGNATURE VISUAL:
+   * Hundreds of luminous white-dot rescued citizens flowing organically in a
+   * bright ribbon behind the Hero through real streets and roundabouts!
+   */
+  drawCitizenCrowdAndHero(ctx, game) {
+    const h = game.hero;
+    const line = game.line;
+
+    ctx.save();
+
+    // 1. Soft luminous white-cyan ribbon glow beneath the flowing crowd
+    if (line.length >= 2) {
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y);
+      for (let i = 0; i < line.length; i += 2) {
+        ctx.lineTo(line[i].x, line[i].y);
+      }
+      ctx.lineTo(line[line.length - 1].x, line[line.length - 1].y);
+      ctx.strokeStyle = h.sprinting ? 'rgba(200, 248, 255, 0.34)' : 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = h.sprinting ? 7 : 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    // 2. Render EVERY individual rescued citizen as a crisp glowing white light dot!
+    if (line.length > 0) {
+      // Soft halo batch
+      ctx.fillStyle = 'rgba(180, 245, 255, 0.35)';
+      ctx.beginPath();
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        ctx.moveTo(c.x + 4.2, c.y);
+        ctx.arc(c.x, c.y, 4.2, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      // Brilliant pure white core dots (signature The Last Guy look!)
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        ctx.moveTo(c.x + 2.3, c.y);
+        ctx.arc(c.x, c.y, 2.3, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+
+    // 3. Panicked scattered citizens (flashing amber-white when line was sliced!)
+    if (game.scattered.length > 0) {
+      const flash = Math.floor(game.time * 10) % 2 === 0;
+      ctx.fillStyle = flash ? '#ffd166' : '#ffffff';
+      ctx.beginPath();
+      for (const sc of game.scattered) {
+        ctx.moveTo(sc.x + 2.6, sc.y);
+        ctx.arc(sc.x, sc.y, 2.6, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+
+    // 4. White dots pouring into the Safe Evacuation Zone
+    for (const d of game.evacDots) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. The Hero ("The Last Guy" Rescue Leader)
+    const blinking = h.invulnTimer > 0 && Math.floor(game.time * 16) % 2 === 0;
+    if (blinking) ctx.globalAlpha = 0.5;
+
+    // Bright hero spotlight aura
+    const hGlow = ctx.createRadialGradient(h.x, h.y, 2, h.x, h.y, 20);
+    hGlow.addColorStop(0, 'rgba(0, 240, 255, 0.72)');
+    hGlow.addColorStop(1, 'rgba(0, 240, 255, 0)');
+    ctx.fillStyle = hGlow;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(h.angle);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = h.sprinting ? '#ffd166' : '#00f0ff';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Subtle Safe Zone Extraction Compass Chevron when carrying a crowd away from HQ!
+    if (line.length >= 12) {
+      const hq = game.map.hqNode;
+      const distHq = Math.hypot(hq.x - h.x, hq.y - h.y);
+      if (distHq > 68) {
+        const angHq = Math.atan2(hq.y - h.y, hq.x - h.x);
+        const cx = h.x + Math.cos(angHq) * 20;
+        const cy = h.y + Math.sin(angHq) * 20;
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        ctx.translate(cx, cy);
+        ctx.rotate(angHq);
+        ctx.fillStyle = '#00e68a';
+        ctx.beginPath();
+        ctx.moveTo(5.5, 0);
+        ctx.lineTo(-3.5, -4);
+        ctx.lineTo(-1.5, 0);
+        ctx.lineTo(-3.5, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Floating live crowd counter right above Hero!
+    if (line.length > 0) {
+      const stats = game.getLineStats();
+      const badge = `${stats.count}人  ×${stats.multiplier.toFixed(1)}`;
+      ctx.globalAlpha = 1;
+      ctx.font = '700 10px ui-monospace, SFMono-Regular, monospace';
+      const tw = ctx.measureText(badge).width + 10;
+      const tierColor = stats.count >= 60 ? '#ffd166' : stats.count >= 30 ? '#67e8f9' : '#ffffff';
+      ctx.fillStyle = 'rgba(6, 12, 22, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(h.x - tw / 2, h.y - 24, tw, 15, 4);
+      ctx.fill();
+      ctx.strokeStyle = tierColor;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = tierColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge, h.x, h.y - 16.5);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * THE LAST GUY SIGNATURE THREAT:
+   * Giant pulsing crimson-glowing monsters illuminating surrounding streets & roundabouts!
+   */
+  drawRedMonsters(ctx, game, thermal) {
+    ctx.save();
+    for (const m of game.monsters) {
+      const r = m.def.radius;
+      const pulse = Math.sin(m.pulsePhase) * 0.5 + 0.5;
+      const glowR = m.def.glowRadius * (thermal ? 1.25 : 1.0) + pulse * 10;
+
+      // 1. Massive ominous red light aura flooding the satellite street!
+      const glow = ctx.createRadialGradient(m.x, m.y, r * 0.3, m.x, m.y, glowR);
+      glow.addColorStop(0, 'rgba(255, 20, 48, 0.78)');
+      glow.addColorStop(0.45, 'rgba(220, 14, 42, 0.34)');
+      glow.addColorStop(1, 'rgba(200, 0, 25, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Danger perimeter pulse ring
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, r + 5 + pulse * 5, 0, Math.PI * 2);
+      ctx.strokeStyle = m.stunTimer > 0 ? '#00f0ff' : `rgba(255, 50, 75, ${0.45 + pulse * 0.4})`;
+      ctx.lineWidth = m.type === 'overlord' ? 2.6 : 1.6;
+      ctx.stroke();
+
+      // 3. Organic spiked / tendril kaiju silhouette
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.angle);
+      const spikes = m.type === 'overlord' ? 12 : m.type === 'behemoth' ? 8 : 6;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const a = (i * Math.PI) / spikes + game.time * (m.type === 'stalker' ? 3 : 1.5);
+        const rad = i % 2 === 0 ? r * (1.12 + pulse * 0.1) : r * 0.64;
+        i === 0 ? ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad) : ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fillStyle = m.hitFlash > 0.2 ? '#ffffff' : '#9b091e';
+      ctx.fill();
+      ctx.strokeStyle = '#ff3855';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Blazing crimson-white inner core
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+      ctx.fillStyle = m.hitFlash > 0.2 ? '#ffffff' : '#ff5e73';
+      ctx.fill();
+      ctx.restore();
+
+      // Health bar if damaged or giant boss
+      if (m.hp < m.maxHp || m.type === 'overlord') {
+        const bw = m.type === 'overlord' ? 42 : 22;
+        const bh = m.type === 'overlord' ? 4.5 : 3;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+        ctx.fillRect(m.x - bw / 2, m.y - r - 10, bw, bh);
+        ctx.fillStyle = '#ff3855';
+        ctx.fillRect(m.x - bw / 2, m.y - r - 10, bw * Math.max(0, m.hp / m.maxHp), bh);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawBeamsAndProjectiles(ctx, game) {
+    ctx.save();
+    for (const b of game.beams) {
+      const alpha = Math.max(0, b.life / b.maxLife);
+      ctx.globalAlpha = alpha;
+      if (b.ring) {
+        const r = b.radius * (1.15 - alpha * 0.45);
+        ctx.beginPath();
+        ctx.arc(b.x1, b.y1, r, 0, Math.PI * 2);
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      } else if (b.jagged) {
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        const mx = (b.x1 + b.x2) / 2 + (Math.random() - 0.5) * 14;
+        const my = (b.y1 + b.y2) / 2 + (Math.random() - 0.5) * 14;
+        ctx.lineTo(mx, my);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = b.width;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = b.width;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = b.width * 0.35;
+        ctx.stroke();
+      }
+    }
+
+    ctx.globalAlpha = 1;
+    for (const p of game.projectiles) {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawParticlesAndText(ctx, game) {
+    ctx.save();
+    for (const p of game.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '700 11.5px system-ui, -apple-system, sans-serif';
+    for (const f of game.floatTexts) {
+      ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.4);
+      ctx.fillStyle = 'rgba(4, 8, 16, 0.9)';
+      ctx.fillText(f.text, f.x + 1, f.y + 1);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.restore();
+  }
+
+  drawTutorialGuides(ctx, game) {
+    const step = game.tutorial.step;
+    const pulse = Math.sin(game.time * 6) * 0.5 + 0.5;
+    const h = game.hero;
+    const hq = game.map.hqNode;
+
+    const drawCallout = (x, y, text, color) => {
+      ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
+      const w = ctx.measureText(text).width + 14;
+      const by = y - 28 - pulse * 4;
+      ctx.fillStyle = 'rgba(5, 11, 22, 0.94)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, by - 10, w, 20, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, by);
+    };
+
+    ctx.save();
+
+    if (step === 0) {
+      // Guide hero to the closest building with trapped citizens!
+      let targetB = null;
+      let bestD = Infinity;
+      for (const b of game.map.buildings) {
+        const st = game.buildingStates.get(b.id);
+        if (!st || st.citizens < 5) continue;
+        const d = Math.hypot(b.cx - h.x, b.cy - h.y);
+        if (d < bestD) {
+          bestD = d;
+          targetB = b;
+        }
+      }
+      if (targetB) {
+        ctx.setLineDash([7, 6]);
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.78)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(h.x, h.y);
+        ctx.lineTo(targetB.cx, targetB.cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(targetB.cx, targetB.cy, targetB.radius + 6 + pulse * 6, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        drawCallout(targetB.cx, targetB.cy - targetB.radius * 0.5, '▼ 貼近或繞行這棟大樓救人!', '#ffd166');
+      }
+    } else if (step === 1) {
+      // Guide white-dot human chain back to Safe Evacuation Zone!
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = 'rgba(0, 230, 138, 0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y);
+      ctx.lineTo(hq.x, hq.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(hq.x, hq.y, 46 + pulse * 10, 0, Math.PI * 2);
+      ctx.strokeStyle = '#00e68a';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+
+      drawCallout(hq.x, hq.y - 18, '▼ 帶白色人龍回安全區撤離換錢!', '#00e68a');
+    } else if (step === 2) {
+      const emptySlots = game.map.buildSlots
+        .filter((sl) => !sl.towerId)
+        .sort((a, b) => Math.hypot(a.x - hq.x, a.y - hq.y) - Math.hypot(b.x - hq.x, b.y - hq.y))
+        .slice(0, 2);
+
+      for (let i = 0; i < emptySlots.length; i++) {
+        const sl = emptySlots[i];
+        ctx.beginPath();
+        ctx.arc(sl.x, sl.y, 15 + pulse * 7, 0, Math.PI * 2);
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        if (i === 0) drawCallout(sl.x, sl.y, '▼ 左鍵點擊屋頂架設防禦塔!', '#00f0ff');
+      }
+    }
+
+    ctx.restore();
+  }
+}
+
+
+  // === src/main.js ===
+/**
+ * Last Rescue TD (Inspired by PS3 "The Last Guy" × Tower Defense)
+ * Main Entrypoint & UI Controller
+ */
+
+
+
+
+
+
+
+
+// --- DOM References ---
+const canvas = document.getElementById('game-canvas');
+const hudMapName = document.getElementById('hud-map-name');
+const hudHp = document.getElementById('hud-hp');
+const hudMoney = document.getElementById('hud-money');
+const hudLine = document.getElementById('hud-line');
+const hudRescued = document.getElementById('hud-rescued');
+const hudWave = document.getElementById('hud-wave');
+const hudWaveDot = document.getElementById('hud-wave-dot');
+const hudTrapped = document.getElementById('hud-trapped');
+const turboFill = document.getElementById('turbo-fill');
+const btnNextWave = document.getElementById('btn-next-wave');
+const btnSpeed = document.getElementById('btn-speed');
+const btnThermal = document.getElementById('btn-thermal');
+const btnSatToggle = document.getElementById('btn-sat-toggle');
+const btnCamMode = document.getElementById('btn-cam-mode');
+const btnPause = document.getElementById('btn-pause');
+const btnMute = document.getElementById('btn-mute');
+const btnOpenMaps = document.getElementById('btn-open-maps');
+const btnHelp = document.getElementById('btn-help');
+const gameToast = document.getElementById('game-toast');
+const towerDock = document.getElementById('tower-dock');
+const inspectorBar = document.getElementById('tower-inspector');
+const inspTitle = document.getElementById('insp-title');
+const inspStats = document.getElementById('insp-stats');
+const btnUpgrade = document.getElementById('btn-upgrade');
+const btnSell = document.getElementById('btn-sell');
+
+const mapDialog = document.getElementById('map-dialog');
+const helpDialog = document.getElementById('help-dialog');
+const resultDialog = document.getElementById('result-dialog');
+const presetGrid = document.getElementById('preset-grid');
+
+const tutorialBanner = document.getElementById('tutorial-banner');
+const tutStepBadge = document.getElementById('tut-step-badge');
+const tutDots = document.querySelectorAll('#tut-dots .tut-dot');
+const tutTitle = document.getElementById('tut-title');
+const tutBody = document.getElementById('tut-body');
+const tutTips = document.getElementById('tut-tips');
+const tutProgress = document.getElementById('tut-progress');
+const btnTutSkip = document.getElementById('btn-tut-skip');
+const btnTutLaunch = document.getElementById('btn-tut-launch');
+const btnReplayTutorial = document.getElementById('btn-replay-tutorial');
+
+// --- Modern Web Guidance: Fallback for <dialog closedby="any"> ---
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => {
+      pressedOutside = outside(e, dialog);
+    });
+    dialog.addEventListener('pointerup', (e) => {
+      if (pressedOutside && outside(e, dialog)) dialog.close();
+    });
+  }
+}
+
+// --- Core Instances ---
+const renderer = new CyberMapRenderer(canvas);
+let game = null;
+let currentMapId = PRESET_MAPS[0].id;
+let wasPausedBeforeModal = false;
+
+function loadOsmData(osmData, startWithTutorial = false) {
+  const compiled = compileOsmMap(osmData);
+  currentMapId = compiled.id;
+  game = new StreetViperGame(compiled, {
+    startWithTutorial,
+    onStateChange: (status) => {
+      if (status === 'victory' || status === 'gameover') {
+        openResultDialog(status);
+      }
+    },
+  });
+  renderer.resize();
+  renderer.fitToMap(compiled);
+  hudMapName.textContent = compiled.meta.name;
+  renderPresetCards();
+  updateHud(true);
+}
+
+// --- Tower Dock Builder ---
+const towerCards = new Map();
+function initTowerDock() {
+  towerDock.innerHTML = '';
+  for (const tid of TOWER_ORDER) {
+    const def = TOWER_DEFS[tid];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tower-card';
+    btn.dataset.tower = tid;
+    btn.innerHTML = `
+      <div class="tower-card-top">
+        <span class="tower-dot" style="background:${def.color}; box-shadow: 0 0 8px ${def.color};"></span>
+        <span class="tower-key">[${def.key}]</span>
+      </div>
+      <div class="tower-title">${def.shortName}</div>
+      <div class="tower-cost">$${def.cost}</div>
+      <div class="tower-desc">${def.desc}</div>
+    `;
+    btn.addEventListener('click', () => {
+      sfx.unlock();
+      if (game) game.selectTowerType(tid);
+      updateHud(true);
+    });
+    towerDock.appendChild(btn);
+    towerCards.set(tid, btn);
+  }
+}
+
+// --- Preset Map Cards ---
+function renderPresetCards() {
+  presetGrid.innerHTML = '';
+  for (const preset of PRESET_MAPS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `preset-card${preset.id === currentMapId ? ' current' : ''}`;
+    card.innerHTML = `
+      <div class="preset-title">${preset.meta.name}</div>
+      <div class="preset-sub">${preset.meta.district} · ${preset.meta.difficulty}</div>
+      <div class="preset-desc">${preset.meta.description}</div>
+      <div style="font-size:11px; color:var(--emerald); margin-top:2px;">撤離區：${preset.meta.hqName}</div>
+    `;
+    card.addEventListener('click', () => {
+      sfx.unlock();
+      loadOsmData(preset, false);
+      mapDialog.close('selected');
+    });
+    presetGrid.appendChild(card);
+  }
+}
+
+// --- Modal Pause Coordination ---
+function openModalSafely(dlg) {
+  if (game && game.status === 'playing') {
+    wasPausedBeforeModal = game.paused;
+    game.paused = true;
+  }
+  dlg.showModal();
+}
+
+for (const dlg of [mapDialog, helpDialog]) {
+  dlg.addEventListener('close', () => {
+    dlg.returnValue = '';
+    if (game && game.status === 'playing' && !wasPausedBeforeModal) {
+      game.paused = false;
+    }
+    updateHud(true);
+  });
+}
+
+function openResultDialog(status) {
+  const titleEl = document.getElementById('result-title');
+  const subEl = document.getElementById('result-subtitle');
+  const btnEndless = document.getElementById('btn-res-endless');
+  if (status === 'victory') {
+    titleEl.textContent = `🏆 成功守衛 ${game.map.meta.name}！`;
+    subEl.textContent = `全部 ${game.maxWaves} 波紅光巨怪已被清除，累計救出 ${game.totalRescued} 名市民！`;
+    btnEndless.hidden = false;
+  } else {
+    titleEl.textContent = `⚠ ${game.map.meta.hqName} 安全區陷落`;
+    subEl.textContent = `你堅持到了第 ${game.wave} 波並救出 ${game.totalRescued} 名市民。善用「繞大樓包圍秒救」與屋頂防禦塔再挑戰一次！`;
+    btnEndless.hidden = true;
+  }
+  document.getElementById('res-rescued').textContent = `${game.totalRescued} 人`;
+  document.getElementById('res-maxline').textContent = `${game.maxLineLength} 人`;
+  document.getElementById('res-kills').textContent = `${game.kills} 隻`;
+  document.getElementById('res-encircles').textContent = `${game.encirclements} 棟`;
+
+  const bestEl = document.getElementById('res-best');
+  if (bestEl) {
+    try {
+      const storeKey = 'last_rescue_td_records_v1';
+      const all = JSON.parse(localStorage.getItem(storeKey) || '{}');
+      const prev = all[game.map.id] || { rescued: 0, maxLine: 0 };
+      const isNew = game.totalRescued > prev.rescued || game.maxLineLength > prev.maxLine;
+      const next = {
+        rescued: Math.max(prev.rescued, game.totalRescued),
+        maxLine: Math.max(prev.maxLine, game.maxLineLength),
+      };
+      all[game.map.id] = next;
+      localStorage.setItem(storeKey, JSON.stringify(all));
+      bestEl.textContent = isNew
+        ? `🎉 新紀錄！本區最高救出 ${next.rescued} 人 · 最長人龍 ${next.maxLine} 人`
+        : `本區最佳紀錄：救出 ${next.rescued} 人 · 最長人龍 ${next.maxLine} 人`;
+    } catch {
+      bestEl.textContent = '';
+    }
+  }
+  resultDialog.showModal();
+}
+
+document.getElementById('btn-res-restart').addEventListener('click', () => {
+  resultDialog.close();
+  if (game) {
+    game.reset(false);
+    renderer.fitToMap(game.map);
+    updateHud(true);
+  }
+});
+
+document.getElementById('btn-res-endless').addEventListener('click', () => {
+  resultDialog.close();
+  if (game) {
+    game.continueEndless();
+    updateHud(true);
+  }
+});
+
+document.getElementById('btn-res-maps').addEventListener('click', () => {
+  resultDialog.close();
+  openModalSafely(mapDialog);
+});
+
+// --- Map Modal Tabs & Live OSM Loader ---
+const tabBtns = mapDialog.querySelectorAll('.tab-btn');
+const tabPanels = {
+  presets: document.getElementById('tab-presets'),
+  live: document.getElementById('tab-live'),
+  json: document.getElementById('tab-json'),
+};
+
+for (const tb of tabBtns) {
+  tb.addEventListener('click', () => {
+    const target = tb.dataset.tab;
+    for (const b of tabBtns) {
+      const active = b.dataset.tab === target;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    }
+    for (const [key, el] of Object.entries(tabPanels)) {
+      const show = key === target;
+      el.hidden = !show;
+      el.style.display = show ? (key === 'presets' ? 'block' : 'flex') : 'none';
+    }
+  });
+}
+
+const osmQuickChips = document.getElementById('osm-quick-chips');
+const osmLatInput = document.getElementById('osm-lat');
+const osmLonInput = document.getElementById('osm-lon');
+const osmRadiusInput = document.getElementById('osm-radius');
+const osmSearchInput = document.getElementById('osm-search-input');
+const osmSearchResults = document.getElementById('osm-search-results');
+const osmLiveStatus = document.getElementById('osm-live-status');
+let selectedLiveName = '台北車站';
+
+function setLiveStatus(msg, isError = false) {
+  osmLiveStatus.hidden = false;
+  osmLiveStatus.className = isError ? 'status-banner error' : 'status-banner';
+  osmLiveStatus.textContent = msg;
+}
+
+for (const sug of DYNAMIC_SEARCH_SUGGESTIONS) {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'chip-btn';
+  chip.textContent = sug.label;
+  chip.addEventListener('click', () => {
+    selectedLiveName = sug.label;
+    osmLatInput.value = sug.lat;
+    osmLonInput.value = sug.lon;
+    osmRadiusInput.value = sug.radius;
+    osmSearchInput.value = sug.label;
+    setLiveStatus(`已選擇「${sug.label}」(${sug.lat}, ${sug.lon})，點擊「即時生成地圖」載入實景衛星與真實街區。`);
+  });
+  osmQuickChips.appendChild(chip);
+}
+
+document.getElementById('btn-osm-search').addEventListener('click', async () => {
+  const q = osmSearchInput.value.trim();
+  if (!q) return;
+  osmSearchResults.innerHTML = '';
+  setLiveStatus(`正在向 OpenStreetMap Nominatim 搜尋「${q}」...`);
+  try {
+    const items = await geocodeLocation(q);
+    if (items.length === 0) {
+      setLiveStatus(`找不到「${q}」，請嘗試其他關鍵字或直接輸入經緯度。`, true);
+      return;
+    }
+    setLiveStatus(`找到 ${items.length} 筆地點，點選下方結果再按「即時生成地圖」：`);
+    for (const item of items) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip-btn';
+      b.textContent = `${item.shortName} (${item.lat.toFixed(3)}, ${item.lon.toFixed(3)})`;
+      b.addEventListener('click', () => {
+        selectedLiveName = item.shortName;
+        osmLatInput.value = item.lat.toFixed(5);
+        osmLonInput.value = item.lon.toFixed(5);
+        setLiveStatus(`已鎖定「${item.shortName}」，點擊「即時生成地圖」立即開戰！`);
+      });
+      osmSearchResults.appendChild(b);
+    }
+  } catch (err) {
+    setLiveStatus(`地名搜尋連線失敗 (${err.message})。若目前處於離線預覽環境，請改用精選台灣地標或「匯入自訂 OSM JSON」。`, true);
+  }
+});
+
+document.getElementById('btn-osm-fetch').addEventListener('click', async () => {
+  const lat = parseFloat(osmLatInput.value);
+  const lon = parseFloat(osmLonInput.value);
+  const radiusMeters = parseInt(osmRadiusInput.value, 10) || 420;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    setLiveStatus('請輸入有效的經緯度數值。', true);
+    return;
+  }
+  const fetchBtn = document.getElementById('btn-osm-fetch');
+  fetchBtn.disabled = true;
+  setLiveStatus(`正在從 OpenStreetMap 下載 (${lat.toFixed(4)}, ${lon.toFixed(4)}) 半徑 ${radiusMeters}m 真實街道與大樓...`);
+  try {
+    const rawOsm = await fetchLiveOsmMap({
+      name: osmSearchInput.value.trim() || selectedLiveName,
+      lat,
+      lon,
+      radiusMeters,
+      onProgress: (m) => setLiveStatus(m),
+    });
+    loadOsmData(rawOsm, false);
+    mapDialog.close('live');
+  } catch (err) {
+    setLiveStatus(err.message, true);
+  } finally {
+    fetchBtn.disabled = false;
+  }
+});
+
+const customJsonStatus = document.getElementById('osm-json-status');
+const customJsonText = document.getElementById('custom-osm-text');
+const customNameInput = document.getElementById('custom-osm-name');
+
+function setJsonStatus(msg, isError = false) {
+  customJsonStatus.hidden = false;
+  customJsonStatus.className = isError ? 'status-banner error' : 'status-banner';
+  customJsonStatus.textContent = msg;
+}
+
+document.getElementById('btn-copy-overpass-ql').addEventListener('click', async () => {
+  const lat = parseFloat(osmLatInput.value) || 25.0422;
+  const lon = parseFloat(osmLonInput.value) || 121.5071;
+  const ql = buildOverpassQuery(lat, lon, 420);
+  try {
+    await navigator.clipboard.writeText(ql);
+    setJsonStatus('已複製 Overpass QL 查詢語法！可貼到 overpass-turbo.eu 執行並匯出 JSON。');
+  } catch {
+    customJsonText.value = ql;
+    setJsonStatus('已將 Overpass QL 語法填入下方文字框供複製。');
+  }
+});
+
+document.getElementById('custom-osm-file').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    customJsonText.value = String(reader.result || '');
+    customNameInput.value = file.name.replace(/\.json$/i, '');
+    setJsonStatus(`已讀取檔案「${file.name}」，請點擊「編譯並進入街區」。`);
+  };
+  reader.readAsText(file);
+});
+
+document.getElementById('btn-load-custom-json').addEventListener('click', () => {
+  try {
+    const raw = parseCustomOsmJson(customJsonText.value, customNameInput.value.trim() || '自訂 OSM 街區');
+    loadOsmData(raw, false);
+    mapDialog.close('custom');
+  } catch (err) {
+    setJsonStatus(err.message, true);
+  }
+});
+
+// --- Top HUD & Tutorial Buttons ---
+btnOpenMaps.addEventListener('click', () => {
+  sfx.unlock();
+  openModalSafely(mapDialog);
+});
+
+btnHelp.addEventListener('click', () => {
+  sfx.unlock();
+  openModalSafely(helpDialog);
+});
+
+btnNextWave.addEventListener('click', () => {
+  sfx.unlock();
+  if (!game) return;
+  game.triggerNextWaveEarly();
+  updateHud(true);
+});
+
+btnTutSkip.addEventListener('click', () => {
+  sfx.unlock();
+  if (game) game.skipTutorial(false);
+  updateHud(true);
+});
+
+btnTutLaunch.addEventListener('click', () => {
+  sfx.unlock();
+  if (game) game.skipTutorial(true);
+  updateHud(true);
+});
+
+btnReplayTutorial.addEventListener('click', () => {
+  sfx.unlock();
+  helpDialog.close();
+  if (game) {
+    game.startTutorial();
+    renderer.fitToMap(game.map);
+    updateHud(true);
+  }
+});
+
+btnSpeed.addEventListener('click', () => {
+  sfx.unlock();
+  if (game) game.cycleSpeed();
+  updateHud(true);
+});
+
+btnThermal.addEventListener('click', () => {
+  sfx.unlock();
+  if (game) game.toggleThermal();
+  updateHud(true);
+});
+
+btnSatToggle.addEventListener('click', () => {
+  renderer.satelliteEnabled = !renderer.satelliteEnabled;
+  btnSatToggle.textContent = renderer.satelliteEnabled ? '🛰 衛星' : '🛰 航照';
+  btnSatToggle.classList.toggle('active-toggle', renderer.satelliteEnabled);
+});
+
+btnCamMode.addEventListener('click', () => {
+  renderer.cam.followHero = !renderer.cam.followHero;
+  if (!renderer.cam.followHero && game) renderer.fitToMap(game.map);
+  else if (renderer.cam.followHero) {
+    renderer.cam.zoom = Math.max(renderer.cam.zoom, 1.45);
+    renderer.cam.targetZoom = renderer.cam.zoom;
+  }
+  btnCamMode.textContent = renderer.cam.followHero ? '跟隨 [C]' : '全區 [C]';
+  btnCamMode.classList.toggle('active-toggle', renderer.cam.followHero);
+});
+
+btnPause.addEventListener('click', () => {
+  if (!game || game.status !== 'playing') return;
+  game.paused = !game.paused;
+  updateHud(true);
+});
+
+btnMute.addEventListener('click', () => {
+  const muted = sfx.toggleMute();
+  btnMute.textContent = muted ? '🔇' : '🔊';
+});
+
+btnUpgrade.addEventListener('click', () => {
+  sfx.unlock();
+  if (game) game.upgradeSelectedTower();
+  updateHud(true);
+});
+
+btnSell.addEventListener('click', () => {
+  sfx.unlock();
+  if (game) game.sellSelectedTower();
+  updateHud(true);
+});
+
+// --- Keyboard Controls (360° Free-Roam Action!) ---
+window.addEventListener('keydown', (e) => {
+  if (mapDialog.open || helpDialog.open || resultDialog.open) return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+  sfx.unlock();
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+    e.preventDefault();
+  }
+  if (!game) return;
+
+  game.setKey(e.key, true);
+
+  const k = e.key.toLowerCase();
+  if (k === '1') game.selectTowerType('pulse');
+  else if (k === '2') game.selectTowerType('railgun');
+  else if (k === '3') game.selectTowerType('tesla');
+  else if (k === '4') game.selectTowerType('relay');
+  else if (k === 'u') game.upgradeSelectedTower();
+  else if (k === 'x') game.sellSelectedTower();
+  else if (k === 'c') btnCamMode.click();
+  else if (k === 'f') btnSpeed.click();
+  else if (k === 't') btnThermal.click();
+  else if (k === 'p') btnPause.click();
+  else if (k === 'm') btnMute.click();
+  else if (k === 'escape') game.selectedTowerId = null;
+
+  updateHud(true);
+});
+
+window.addEventListener('keyup', (e) => {
+  if (game) game.setKey(e.key, false);
+});
+
+for (const btn of document.querySelectorAll('#touch-pad .pad-btn')) {
+  const dir = btn.dataset.dir;
+  const mapKey = { up: 'w', down: 's', left: 'a', right: 'd', sprint: 'shift' }[dir];
+  const down = (e) => {
+    e.preventDefault();
+    sfx.unlock();
+    if (game) game.setKey(mapKey, true);
+  };
+  const up = (e) => {
+    e.preventDefault();
+    if (game) game.setKey(mapKey, false);
+  };
+  btn.addEventListener('pointerdown', down);
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointerleave', up);
+  btn.addEventListener('pointercancel', up);
+}
+
+// --- Canvas Pointer Interaction (Build / Select / Pan / Zoom / Right-Click Sprint) ---
+let isPanning = false;
+let panMoved = false;
+let lastPointer = { x: 0, y: 0 };
+
+function findSlotAtWorld(wx, wy) {
+  if (!game) return null;
+  let best = null;
+  let bestD = 24;
+  for (const s of game.map.buildSlots) {
+    const d = Math.hypot(s.x - wx, s.y - wy);
+    if (d < bestD) {
+      bestD = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas.addEventListener('pointerdown', (e) => {
+  sfx.unlock();
+  if (!game) return;
+  if (e.button === 2) {
+    game.setKey('shift', true);
+    return;
+  }
+  isPanning = true;
+  panMoved = false;
+  lastPointer = { x: e.clientX, y: e.clientY };
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!game) return;
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+
+  if (isPanning) {
+    const dx = e.clientX - lastPointer.x;
+    const dy = e.clientY - lastPointer.y;
+    if (Math.hypot(dx, dy) > 4) panMoved = true;
+    if (panMoved) {
+      renderer.panByScreen(dx, dy);
+      btnCamMode.textContent = '全區 [C]';
+      btnCamMode.classList.remove('active-toggle');
+    }
+    lastPointer = { x: e.clientX, y: e.clientY };
+  }
+
+  const world = renderer.screenToWorld(sx, sy);
+  const slot = findSlotAtWorld(world.x, world.y);
+  game.hoveredSlotId = slot ? slot.id : null;
+  canvas.style.cursor = slot ? 'pointer' : isPanning && panMoved ? 'grabbing' : 'crosshair';
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!game) return;
+  if (e.button === 2) {
+    game.setKey('shift', false);
+    return;
+  }
+  if (!isPanning) return;
+  isPanning = false;
+  if (!panMoved && e.target === canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const world = renderer.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const slot = findSlotAtWorld(world.x, world.y);
+    if (slot) {
+      game.clickSlot(slot.id);
+    } else {
+      game.selectedTowerId = null;
+    }
+    updateHud(true);
+  }
+});
+
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    renderer.adjustZoom(e.deltaY, e.clientX - rect.left, e.clientY - rect.top);
+  },
+  { passive: false }
+);
+
+window.addEventListener('resize', () => {
+  renderer.resize();
+});
+
+// --- HUD Refresh ---
+let lastHudSync = 0;
+function updateHud(force = false) {
+  if (!game) return;
+  const now = performance.now();
+  if (!force && now - lastHudSync < 100) return;
+  lastHudSync = now;
+
+  hudHp.textContent = `${game.hqHp} / ${game.hqMaxHp}`;
+  hudMoney.textContent = `$${game.money}`;
+
+  const lineStats = game.getLineStats();
+  hudLine.textContent =
+    lineStats.count > 0
+      ? `${lineStats.count} 人 (×${lineStats.multiplier.toFixed(1)})`
+      : '0 人';
+  hudRescued.textContent = `${game.totalRescued} 人`;
+  hudTrapped.textContent = `待救 ${game.getTotalTrappedCitizens()}人`;
+
+  if (game.tutorial && game.tutorial.active) {
+    hudWave.textContent = '新手教學中';
+    hudWaveDot.className = 'status-dot';
+    btnNextWave.disabled = false;
+  } else if (game.waveState === 'prep') {
+    hudWave.textContent = `W${game.wave + 1} 倒數 ${Math.max(0, game.waveTimer).toFixed(1)}s`;
+    hudWaveDot.className = 'status-dot prep';
+    btnNextWave.disabled = false;
+  } else {
+    const rem = game.monsters.filter((m) => m.role === 'assault').length + game.spawnQueue.length;
+    hudWave.textContent = game.endless
+      ? `無盡 W${game.wave} (剩 ${rem})`
+      : `W${game.wave}/${game.maxWaves} (剩 ${rem})`;
+    hudWaveDot.className = 'status-dot active';
+    btnNextWave.disabled = true;
+  }
+
+  btnSpeed.textContent = `${game.gameSpeed}x`;
+  btnSpeed.classList.toggle('active-toggle', game.gameSpeed > 1);
+  const thermalOn = game.isThermalActive();
+  btnThermal.classList.toggle('active-toggle', thermalOn);
+  btnThermal.textContent = '📡 熱像';
+
+  if (game.toast) {
+    gameToast.hidden = false;
+    gameToast.textContent = game.toast.text;
+    gameToast.className = `game-toast ${game.toast.kind || 'info'}`;
+  } else {
+    gameToast.hidden = true;
+  }
+
+  // Interactive 4-Step Tutorial Sync
+  if (game.tutorial && game.tutorial.active) {
+    tutorialBanner.hidden = false;
+    const step = game.tutorial.step;
+    tutStepBadge.textContent = `新手教學 ${step + 1} / 4`;
+    tutDots.forEach((dot, i) => {
+      dot.classList.toggle('done', i < step);
+      dot.classList.toggle('active', i === step);
+    });
+    if (step === 0) {
+      tutTitle.textContent = '步驟 1：貼近或繞行大樓，救出 10 名市民';
+      tutBody.innerHTML = '用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵自由穿梭街道！貼近發光大樓就會拉出<strong>白色光點人龍</strong>；<strong>繞完整棟大樓一圈</strong>更可秒救全棟！';
+      tutTips.hidden = true;
+      btnTutLaunch.hidden = true;
+      tutProgress.textContent = `人龍進度：${Math.min(10, game.line.length)} / 10 人`;
+    } else if (step === 1) {
+      tutTitle.textContent = '步驟 2：帶白色人龍回「安全撤離區」換錢';
+      tutBody.innerHTML = '太棒了！沿綠色虛線把身後的白色人龍帶進中央<strong>安全撤離區</strong>，市民撤離後會立刻轉化為建塔資金（人龍越長獎金越高）。';
+      tutTips.hidden = true;
+      btnTutLaunch.hidden = true;
+      tutProgress.textContent = `跟隨人龍：${lineStats.count} 人 (預估 +$${lineStats.estimatedCash})`;
+    } else if (step === 2) {
+      tutTitle.textContent = '步驟 3：左鍵點屋頂蓋下第一座防禦塔';
+      tutBody.innerHTML = '資金入帳！用滑鼠<strong>左鍵點擊大樓屋頂的發光（＋）</strong>架設防禦塔來壓制紅光巨怪（可用 <kbd>1</kbd>~<kbd>4</kbd> 切換塔種）。';
+      tutTips.hidden = true;
+      btnTutLaunch.hidden = true;
+      tutProgress.textContent = `可用資金：$${game.money} · 等待部署防禦塔`;
+    } else {
+      tutTitle.textContent = '步驟 4：教學完成！3 個生存關鍵技巧';
+      tutBody.textContent = '你已掌握「救出人龍 → 撤離賺錢 → 屋頂塔防」核心玩法，隨時開戰：';
+      tutTips.hidden = false;
+      btnTutLaunch.hidden = false;
+      tutProgress.textContent = '✔ 已就緒，準備守衛街區';
+    }
+  } else {
+    tutorialBanner.hidden = true;
+  }
+
+  turboFill.style.width = `${Math.round(game.hero.stamina)}%`;
+  btnPause.textContent = game.paused ? '▶ 繼續' : '暫停';
+
+  for (const [tid, btn] of towerCards.entries()) {
+    const def = TOWER_DEFS[tid];
+    btn.classList.toggle('active', game.selectedTowerType === tid && !game.selectedTowerId);
+    btn.classList.toggle('cant-afford', game.money < def.cost);
+  }
+
+  const selTower = game.towers.find((t) => t.id === game.selectedTowerId);
+  if (selTower) {
+    const def = TOWER_DEFS[selTower.type];
+    const st = def.stats[selTower.level - 1];
+    const range = Math.round(st.range * selTower.rangeBonus);
+    inspectorBar.hidden = false;
+    inspTitle.textContent = `${def.name} LV.${selTower.level}`;
+    inspStats.textContent = `射程 ${range} · 傷害 ${st.damage}${selTower.rangeBonus > 1.05 ? ' (含高樓加成)' : ''}`;
+    if (selTower.level < 3) {
+      btnUpgrade.disabled = game.money < st.upgradeCost;
+      btnUpgrade.textContent = `升級 LV.${selTower.level + 1} ($${st.upgradeCost}) [U]`;
+    } else {
+      btnUpgrade.disabled = true;
+      btnUpgrade.textContent = '已滿級 MAX';
+    }
+    btnSell.textContent = `拆除 +$${Math.round(selTower.totalSpent * 0.7)} [X]`;
+  } else {
+    inspectorBar.hidden = true;
+  }
+}
+
+// --- Fixed-Timestep Main Loop ---
+let lastFrame = performance.now();
+let accumulator = 0;
+const FIXED_DT = 1 / 60;
+
+function tick(now) {
+  const frameDt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  if (game) {
+    accumulator += frameDt * (game.gameSpeed || 1);
+    while (accumulator >= FIXED_DT) {
+      game.step(FIXED_DT);
+      accumulator -= FIXED_DT;
+    }
+    renderer.render(game);
+    updateHud(false);
+  }
+  requestAnimationFrame(tick);
+}
+
+// --- Boot ---
+initTowerDock();
+loadOsmData(PRESET_MAPS[0], true);
+requestAnimationFrame(tick);
+
+})();
+  </script>
+</body>
+</html>

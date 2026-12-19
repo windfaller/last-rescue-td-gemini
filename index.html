@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>街區救援長龍 Last Rescue TD — 衛星空照 × 救人長龍 × 塔防</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101826'/%3E%3Ccircle cx='11' cy='16' r='3.5' fill='%23ffffff'/%3E%3Ccircle cx='18' cy='16' r='2.5' fill='%23ffffff'/%3E%3Ccircle cx='24' cy='16' r='2' fill='%23ffffff'/%3E%3Ccircle cx='24' cy='8' r='4' fill='%23ff2e4c'/%3E%3C/svg%3E" />
+  <meta name="description" content="致敬 PS3《The Last Guy》的真實衛星空照圖救人長龍＋塔防遊戲：在西門町、信義區與全球 OpenStreetMap 街區穿梭，帶領數百名白色光點市民閃避紅光巨怪並於屋頂部署防線。" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <canvas id="game-canvas" aria-label="真實衛星空照街區救援與塔防畫布"></canvas>
+
+    <!-- Top Tactical HUD -->
+    <header class="hud-top">
+      <div class="hud-group">
+        <button id="btn-open-maps" type="button" class="hud-pill brand-btn" title="切換台灣精選地標或動態載入全球 OSM 地圖">
+          <span class="map-name" id="hud-map-name">西門町 Ximending</span>
+          <span class="map-badge">切換 / OSM 載入 ▾</span>
+        </button>
+
+        <div class="hud-pill">
+          <div class="stat-item">
+            <span class="stat-label">安全區 HP</span>
+            <span class="stat-val hp" id="hud-hp">20 / 20</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">防禦資金</span>
+            <span class="stat-val money" id="hud-money">$120</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">跟隨人龍</span>
+            <span class="stat-val" id="hud-line" style="color: #ffffff;">0 人</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">累計救出</span>
+            <span class="stat-val cargo" id="hud-rescued">0 人</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label"><span id="hud-wave-dot" class="status-dot"></span>怪物波次</span>
+            <span class="stat-val wave" id="hud-wave">新手教學中</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-next-wave" type="button" class="btn btn-emerald">⚡ 立即迎擊</button>
+        <button id="btn-speed" type="button" class="btn" title="切換遊戲倍速 (1x / 1.5x / 2x) [F]">1x</button>
+        <button id="btn-thermal" type="button" class="btn" title="鎖定/關閉熱像儀掃描 [Space / T]">📡 熱像</button>
+        <button id="btn-sat-toggle" type="button" class="btn active-toggle" title="切換 Esri 實景衛星圖磚與離線航照圖層">🛰 衛星</button>
+        <button id="btn-cam-mode" type="button" class="btn" title="切換全區俯視 / 跟隨主角 [C]">全區 [C]</button>
+        <button id="btn-pause" type="button" class="btn" title="暫停 / 繼續 [P]">暫停</button>
+        <button id="btn-mute" type="button" class="btn" title="開關音效 [M]">🔊</button>
+        <button id="btn-help" type="button" class="btn btn-primary" title="玩法與操作說明">? 教學</button>
+      </div>
+    </header>
+
+    <!-- Dynamic Event Toast Banner -->
+    <div id="game-toast" class="game-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Interactive Onboarding Tutorial Card (non-blocking, top-left safe zone) -->
+    <aside id="tutorial-banner" class="tutorial-card" aria-live="polite" hidden>
+      <div class="tut-head">
+        <span id="tut-step-badge" class="tut-badge">新手教學 1 / 4</span>
+        <div class="tut-dots" id="tut-dots" aria-hidden="true">
+          <span class="tut-dot active"></span>
+          <span class="tut-dot"></span>
+          <span class="tut-dot"></span>
+          <span class="tut-dot"></span>
+        </div>
+        <button id="btn-tut-skip" type="button" class="tut-skip">略過</button>
+      </div>
+      <div id="tut-title" class="tut-title">步驟 1：貼近或繞行大樓救出 10 名市民</div>
+      <p id="tut-body" class="tut-body">用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵自由穿梭街道，貼近發光大樓拉出白色光點市民；<strong>繞完整棟大樓</strong>更可秒救全棟！</p>
+      <ul id="tut-tips" class="tut-tips" hidden>
+        <li><strong>🔴 閃避發紅光的巨怪：</strong>人龍若被巨怪截斷，尾段市民會四散（不會直接輸），繞回去可重新收攏！</li>
+        <li><strong>🏃 Shift 衝刺收束人龍：</strong>按住 <kbd>Shift</kbd> 或右鍵能加速並收緊長龍隊形，從巨怪與大樓縫隙間穿過。</li>
+        <li><strong>📡 Space 熱像儀掃描：</strong>按住 <kbd>Space</kbd> 瞬間看穿每棟大樓內的受困人數與紅光巨怪位置！</li>
+      </ul>
+      <div class="tut-foot">
+        <span id="tut-progress" class="tut-progress">進度：0 / 10 人加入人龍</span>
+        <button id="btn-tut-launch" type="button" class="btn btn-emerald" hidden>🚀 開始第 1 波！</button>
+      </div>
+    </aside>
+
+    <!-- Bottom Action Dock -->
+    <section class="hud-bottom" aria-label="操作與防禦塔列">
+      <div class="dock-left">
+        <div class="turbo-box">
+          <span class="stat-label">SPRINT</span>
+          <div class="turbo-track"><div id="turbo-fill" class="turbo-fill"></div></div>
+          <span id="hud-trapped" class="stat-label" style="color: var(--amber);">待救 --</span>
+        </div>
+        <div class="controls-hint">
+          <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 自由跑動 · <kbd>Shift</kbd> 衝刺收束人龍 · <kbd>Space</kbd> 熱像儀 · <kbd>左鍵</kbd> 點屋頂蓋塔
+        </div>
+      </div>
+
+      <div class="dock-center">
+        <div id="tower-inspector" class="inspector-bar" hidden>
+          <span id="insp-title" style="font-weight: 700; font-size: 13px;">聲波壓制塔 LV.1</span>
+          <span id="insp-stats" style="font-size: 11.5px; color: var(--text-muted);">射程 125 · 傷害 22</span>
+          <button id="btn-upgrade" type="button" class="btn btn-primary">升級 [U]</button>
+          <button id="btn-sell" type="button" class="btn btn-danger">拆除 [X]</button>
+        </div>
+
+        <div id="tower-dock" class="tower-dock" role="toolbar" aria-label="選擇屋頂防禦塔類型"></div>
+      </div>
+
+      <!-- Compact Touch D-Pad for Mobile / Narrow Viewports -->
+      <div id="touch-pad" class="touch-pad" aria-label="觸控方向鍵">
+        <div></div>
+        <button type="button" class="pad-btn" data-dir="up" aria-label="向北">▲</button>
+        <div></div>
+        <button type="button" class="pad-btn" data-dir="left" aria-label="向西">◀</button>
+        <button type="button" class="pad-btn" data-dir="sprint" aria-label="衝刺收束" style="color: var(--cyan); font-size: 11px;">⚡</button>
+        <button type="button" class="pad-btn" data-dir="right" aria-label="向東">▶</button>
+        <div></div>
+        <button type="button" class="pad-btn" data-dir="down" aria-label="向南">▼</button>
+        <div></div>
+      </div>
+    </section>
+
+    <!-- Native Modal: Landmark Selector & Live OpenStreetMap Dynamic Loader -->
+    <dialog id="map-dialog" closedby="any" aria-labelledby="map-dialog-title">
+      <div class="dlg-header">
+        <h1 id="map-dialog-title" class="dlg-title">選擇衛星空照街區 / 動態載入 OpenStreetMap</h1>
+        <form method="dialog">
+          <button type="submit" class="btn" value="close" aria-label="關閉視窗">✕</button>
+        </form>
+      </div>
+      <div class="dlg-body">
+        <div class="tab-strip" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="presets" role="tab" aria-selected="true">精選台灣地標（秒開）</button>
+          <button type="button" class="tab-btn" data-tab="live" role="tab" aria-selected="false">🌐 動態搜尋全球 OSM</button>
+          <button type="button" class="tab-btn" data-tab="json" role="tab" aria-selected="false">📥 匯入自訂 OSM JSON</button>
+        </div>
+
+        <div id="tab-presets">
+          <div id="preset-grid" class="preset-grid"></div>
+        </div>
+
+        <div id="tab-live" hidden style="display: none; flex-direction: column; gap: 12px;">
+          <p style="margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5;">
+            輸入任意真實地名或經緯度，自動對齊 <strong>Esri 實景衛星空照圖</strong> 並從 <strong>OpenStreetMap Overpass API</strong> 即時下載真實大樓與道路，立即開局救人！
+          </p>
+          <div class="field-row">
+            <input id="osm-search-input" type="search" class="input-box" placeholder="輸入地標或地址，例如：台北車站、士林夜市、Shibuya..." />
+            <button id="btn-osm-search" type="button" class="btn btn-primary">搜尋地點</button>
+          </div>
+          <div id="osm-search-results" class="chip-row"></div>
+
+          <div style="font-size: 11.5px; color: var(--text-muted);">快速座標範例：</div>
+          <div id="osm-quick-chips" class="chip-row"></div>
+
+          <div class="field-row">
+            <input id="osm-lat" type="number" step="0.0001" class="input-box" value="25.0478" aria-label="緯度" placeholder="緯度 Lat" />
+            <input id="osm-lon" type="number" step="0.0001" class="input-box" value="121.5170" aria-label="經度" placeholder="經度 Lon" />
+            <input id="osm-radius" type="number" min="250" max="700" step="20" class="input-box" value="420" aria-label="半徑公尺" placeholder="半徑 (m)" style="max-width: 110px;" />
+            <button id="btn-osm-fetch" type="button" class="btn btn-emerald">即時生成地圖</button>
+          </div>
+
+          <div id="osm-live-status" class="status-banner" hidden></div>
+        </div>
+
+        <div id="tab-json" hidden style="display: none; flex-direction: column; gap: 10px;">
+          <p style="margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5;">
+            若處於離線或受限網路環境，可從 <code>overpass-turbo.eu</code> 匯出 JSON 後貼上或上傳，即可即時編譯任意真實城市！
+          </p>
+          <div class="field-row">
+            <input id="custom-osm-name" type="text" class="input-box" value="自訂真實街區" placeholder="關卡名稱" />
+            <button id="btn-copy-overpass-ql" type="button" class="btn">複製 Overpass QL 語法</button>
+            <label class="btn" style="cursor: pointer;">
+              上傳 .json
+              <input id="custom-osm-file" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <textarea id="custom-osm-text" class="textarea-box" placeholder='貼上 OpenStreetMap Overpass JSON，例如 {"elements": [...]}'></textarea>
+          <div class="field-row" style="justify-content: flex-end;">
+            <button id="btn-load-custom-json" type="button" class="btn btn-emerald">編譯並進入街區</button>
+          </div>
+          <div id="osm-json-status" class="status-banner" hidden></div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Native Modal: Quick Tactical Guide -->
+    <dialog id="help-dialog" closedby="any" aria-labelledby="help-dialog-title">
+      <div class="dlg-header">
+        <h1 id="help-dialog-title" class="dlg-title">《街區救援長龍》作戰手冊（致敬 The Last Guy）</h1>
+        <form method="dialog">
+          <button type="submit" class="btn" value="close" aria-label="關閉">✕</button>
+        </form>
+      </div>
+      <div class="dlg-body" style="font-size: 13px; line-height: 1.65; color: #cbd5e1;">
+        <div><strong style="color: #ffffff;">1. 衛星空照自由跑動＋救人長龍：</strong>用 <kbd>WASD</kbd> / 方向鍵在真實大樓與圓環街道間 360° 自由移動。貼近受困大樓就會把市民拉出來排成一條發光的<strong>白色光點人龍</strong>緊跟在身後！</div>
+        <div><strong style="color: var(--cyan);">2. 包圍大樓秒救全棟：</strong>沿著一棟大樓外圍<strong>繞行一圈</strong>，可瞬間把整棟樓內數十名受困市民全部拉出來加入長龍！</div>
+        <div><strong style="color: var(--emerald);">3. 帶領長龍進安全區撤離變現：</strong>把長長的白色人龍帶進綠色<strong>安全撤離區</strong>（或自己建的 <strong>前線撤離站 [4]</strong>），市民將大量湧入撤離並轉化為防禦塔資金——人龍越長，倍率獎金越高（最高 ×3.0）！</div>
+        <div><strong style="color: var(--crimson);">4. 閃避發紅光的巨怪：</strong>街道與圓環上有發著強烈紅光的巨大怪物巡邏並於各波進攻安全區。人龍被巨怪截斷時，尾段市民會四散（可回頭重新救回，不會直接輸）；安全區 HP 歸零才會戰敗。</div>
+        <div><strong style="color: var(--amber);">5. 屋頂塔防壓制巨怪：</strong>左鍵點擊大樓屋頂（＋）直接蓋防禦塔（高樓享有射程加成），按 <kbd>Space</kbd> 開熱像儀、<kbd>Shift</kbd> 衝刺收緊隊形鑽過巨怪！</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap;">
+          <button id="btn-replay-tutorial" type="button" class="btn btn-emerald">🎓 重玩互動新手教學</button>
+          <form method="dialog" style="margin: 0;">
+            <button type="submit" class="btn btn-primary" autofocus>繼續救援！</button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Native Modal: Victory / Game Over -->
+    <dialog id="result-dialog" closedby="closerequest" aria-labelledby="result-title">
+      <div class="dlg-header">
+        <h1 id="result-title" class="dlg-title">街區救援戰報</h1>
+      </div>
+      <div class="dlg-body">
+        <p id="result-subtitle" style="margin: 0; color: var(--text-muted); font-size: 13.5px;"></p>
+        <div class="result-grid">
+          <div class="result-stat">
+            <div class="stat-label">累計救出市民</div>
+            <div id="res-rescued" class="stat-val" style="font-size: 20px; color: #ffffff;">0 人</div>
+          </div>
+          <div class="result-stat">
+            <div class="stat-label">最長白色人龍</div>
+            <div id="res-maxline" class="stat-val wave" style="font-size: 20px;">0 人</div>
+          </div>
+          <div class="result-stat">
+            <div class="stat-label">殲滅紅光巨怪</div>
+            <div id="res-kills" class="stat-val hp" style="font-size: 18px;">0 隻</div>
+          </div>
+          <div class="result-stat">
+            <div class="stat-label">包圍救援大樓</div>
+            <div id="res-encircles" class="stat-val cargo" style="font-size: 18px;">0 棟</div>
+          </div>
+        </div>
+        <p id="res-best" style="margin: 0; font-size: 12px; color: var(--cyan); font-family: var(--font-mono); text-align: center;"></p>
+        <div class="field-row" style="justify-content: flex-end; margin-top: 6px;">
+          <button id="btn-res-maps" type="button" class="btn">切換其他地標</button>
+          <button id="btn-res-endless" type="button" class="btn btn-emerald" hidden>進入無盡模式</button>
+          <button id="btn-res-restart" type="button" class="btn btn-primary" autofocus>再戰一局</button>
+        </div>
+      </div>
+    </dialog>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
