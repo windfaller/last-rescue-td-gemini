@@ -10,9 +10,13 @@ import { TOWER_DEFS, TOWER_ORDER } from './engine/config.js';
 import { StreetViperGame } from './engine/game.js';
 import { CyberMapRenderer } from './render/renderer.js';
 import { sfx } from './audio/sfx.js';
+import { EMBEDDED_ASSETS } from './assets/embeddedAssets.js';
 
 // --- DOM References ---
 const canvas = document.getElementById('game-canvas');
+const titleOverlay = document.getElementById('title-overlay');
+const titleSplashImg = document.getElementById('title-splash-img');
+const btnStartMission = document.getElementById('btn-start-mission');
 const hudMapName = document.getElementById('hud-map-name');
 const hudHp = document.getElementById('hud-hp');
 const hudMoney = document.getElementById('hud-money');
@@ -29,9 +33,12 @@ const btnSatToggle = document.getElementById('btn-sat-toggle');
 const btnCamMode = document.getElementById('btn-cam-mode');
 const btnPause = document.getElementById('btn-pause');
 const btnMute = document.getElementById('btn-mute');
+const btnBgm = document.getElementById('btn-bgm');
 const btnOpenMaps = document.getElementById('btn-open-maps');
 const btnHelp = document.getElementById('btn-help');
 const gameToast = document.getElementById('game-toast');
+const bossCutinEl = document.getElementById('boss-cutin');
+const milestoneBannerEl = document.getElementById('milestone-banner');
 const towerDock = document.getElementById('tower-dock');
 const inspectorBar = document.getElementById('tower-inspector');
 const inspTitle = document.getElementById('insp-title');
@@ -467,6 +474,16 @@ btnMute.addEventListener('click', () => {
   btnMute.textContent = muted ? '🔇' : '🔊';
 });
 
+if (btnBgm) {
+  btnBgm.addEventListener('click', () => {
+    sfx.unlock();
+    const on = sfx.toggleBgm();
+    btnBgm.classList.toggle('active-toggle', on);
+    btnBgm.textContent = on ? '🎵' : '🎵✕';
+    btnBgm.style.opacity = on ? '' : '0.6';
+  });
+}
+
 btnUpgrade.addEventListener('click', () => {
   sfx.unlock();
   if (game) game.upgradeSelectedTower();
@@ -481,6 +498,13 @@ btnSell.addEventListener('click', () => {
 
 // --- Keyboard Controls (360° Free-Roam Action!) ---
 window.addEventListener('keydown', (e) => {
+  if (titleOverlay && !titleOverlay.hidden) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      startMission();
+    }
+    return;
+  }
   if (mapDialog.open || helpDialog.open || resultDialog.open) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
@@ -504,6 +528,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 't') btnThermal.click();
   else if (k === 'p') btnPause.click();
   else if (k === 'm') btnMute.click();
+  else if (k === 'b' && btnBgm) btnBgm.click();
   else if (k === 'escape') game.selectedTowerId = null;
 
   updateHud(true);
@@ -673,6 +698,39 @@ function updateHud(force = false) {
     gameToast.hidden = true;
   }
 
+  if (bossCutinEl) {
+    if (game.bossCutIn) {
+      const fxId = String(game.bossCutIn.id);
+      if (bossCutinEl.dataset.fxId !== fxId) {
+        bossCutinEl.dataset.fxId = fxId;
+        bossCutinEl.innerHTML = '<div class="cutin-title"></div><div class="cutin-sub"></div>';
+        bossCutinEl.querySelector('.cutin-title').textContent = game.bossCutIn.text;
+        bossCutinEl.querySelector('.cutin-sub').textContent = game.bossCutIn.sub;
+        bossCutinEl.hidden = false;
+      }
+    } else if (!bossCutinEl.hidden) {
+      bossCutinEl.hidden = true;
+      delete bossCutinEl.dataset.fxId;
+    }
+  }
+
+  if (milestoneBannerEl) {
+    if (game.milestoneBanner) {
+      const fxId = String(game.milestoneBanner.id);
+      if (milestoneBannerEl.dataset.fxId !== fxId) {
+        milestoneBannerEl.dataset.fxId = fxId;
+        milestoneBannerEl.style.setProperty('--ms-color', game.milestoneBanner.color || '#00f0ff');
+        milestoneBannerEl.innerHTML = '<div class="milestone-title"></div><div class="milestone-sub"></div>';
+        milestoneBannerEl.querySelector('.milestone-title').textContent = game.milestoneBanner.text;
+        milestoneBannerEl.querySelector('.milestone-sub').textContent = game.milestoneBanner.sub;
+        milestoneBannerEl.hidden = false;
+      }
+    } else if (!milestoneBannerEl.hidden) {
+      milestoneBannerEl.hidden = true;
+      delete milestoneBannerEl.dataset.fxId;
+    }
+  }
+
   // Interactive 4-Step Tutorial Sync
   if (game.tutorial && game.tutorial.active) {
     tutorialBanner.hidden = false;
@@ -756,13 +814,43 @@ function tick(now) {
       game.step(FIXED_DT);
       accumulator -= FIXED_DT;
     }
+    sfx.setMusicState({
+      waveActive: game.waveState === 'active',
+      fever: game.line.length >= 30,
+      bossAlive: game.monsters.some((m) => m.type === 'overlord' && m.hp > 0),
+      paused: game.paused || (titleOverlay ? !titleOverlay.hidden : false) || game.status !== 'playing',
+    });
     renderer.render(game);
     updateHud(false);
   }
   requestAnimationFrame(tick);
 }
 
+function startMission() {
+  if (!titleOverlay || titleOverlay.hidden || titleOverlay.classList.contains('is-leaving')) return;
+  sfx.unlock();
+  sfx.waveStart();
+  if (game) game.paused = false;
+  titleOverlay.classList.add('is-leaving');
+  setTimeout(() => {
+    titleOverlay.hidden = true;
+    titleOverlay.classList.remove('is-leaving');
+  }, 320);
+  updateHud(true);
+}
+
+if (btnStartMission) {
+  btnStartMission.addEventListener('click', startMission);
+}
+
 // --- Boot ---
+if (titleSplashImg) {
+  titleSplashImg.src = EMBEDDED_ASSETS.TITLE_SPLASH;
+}
 initTowerDock();
 loadOsmData(PRESET_MAPS[0], true);
+if (titleOverlay && !titleOverlay.hidden && game) {
+  game.paused = true;
+  updateHud(true);
+}
 requestAnimationFrame(tick);

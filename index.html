@@ -12,6 +12,23 @@
   <main class="app-shell">
     <canvas id="game-canvas" aria-label="真實衛星空照街區救援與塔防畫布"></canvas>
 
+    <!-- Cinematic Title / Mission Briefing Overlay -->
+    <section id="title-overlay" class="title-overlay" role="dialog" aria-modal="true" aria-label="任務簡報">
+      <img id="title-splash-img" class="title-bg" alt="" />
+      <div class="title-scrim" aria-hidden="true"></div>
+      <div class="title-card">
+        <div class="title-badge">LAST RESCUE TD // 衛星空照戰術救援</div>
+        <h1>街區救援長龍</h1>
+        <p class="title-sub">在真實衛星空照街區穿梭救援受困市民，拖曳白色光點長龍閃避紅光巨怪並於屋頂部署防禦砲塔！</p>
+        <div class="title-chips" aria-label="核心特色">
+          <span class="title-chip">畫圈套索秒救</span>
+          <span class="title-chip">白色光點人龍</span>
+          <span class="title-chip">屋頂砲塔防線</span>
+        </div>
+        <button id="btn-start-mission" type="button" class="title-cta">▶ 立即出動救援</button>
+      </div>
+    </section>
+
     <!-- Top Tactical HUD -->
     <header class="hud-top">
       <div class="hud-group">
@@ -52,12 +69,15 @@
         <button id="btn-cam-mode" type="button" class="btn" title="切換全區俯視 / 跟隨主角 [C]">全區 [C]</button>
         <button id="btn-pause" type="button" class="btn" title="暫停 / 繼續 [P]">暫停</button>
         <button id="btn-mute" type="button" class="btn" title="開關音效 [M]">🔊</button>
+        <button id="btn-bgm" type="button" class="btn active-toggle" title="開關背景音樂 [B]">🎵</button>
         <button id="btn-help" type="button" class="btn btn-primary" title="玩法與操作說明">? 教學</button>
       </div>
     </header>
 
     <!-- Dynamic Event Toast Banner -->
     <div id="game-toast" class="game-toast" role="status" aria-live="polite" hidden></div>
+    <div id="boss-cutin" class="boss-cutin" role="alert" aria-live="assertive" hidden></div>
+    <div id="milestone-banner" class="milestone-banner" role="status" aria-live="polite" hidden></div>
 
     <!-- Interactive Onboarding Tutorial Card (non-blocking, top-left safe zone) -->
     <aside id="tutorial-banner" class="tutorial-card" aria-live="polite" hidden>

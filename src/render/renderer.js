@@ -8,6 +8,7 @@
  */
 
 import { TOWER_DEFS } from '../engine/config.js';
+import { EMBEDDED_ASSETS } from '../assets/embeddedAssets.js';
 
 const TILE_METERS_PER_DEG = 111320;
 const SAT_ZOOM = 17;
@@ -39,6 +40,22 @@ export class CyberMapRenderer {
     this.satelliteEnabled = true;
     this.satelliteTilesLoaded = 0;
     this.tileCache = new Map();
+
+    this.assets = {};
+    if (typeof Image !== 'undefined') {
+      for (const [key, src] of [
+        ['kaiju', EMBEDDED_ASSETS.KAIJU_BOSS],
+        ['hq', EMBEDDED_ASSETS.HQ_BEACON],
+      ]) {
+        const img = new Image();
+        const entry = { img, ready: false };
+        img.onload = () => {
+          entry.ready = true;
+        };
+        img.src = src;
+        this.assets[key] = entry;
+      }
+    }
 
     this.cam = {
       x: 0,
@@ -163,8 +180,9 @@ export class CyberMapRenderer {
     // 5. Real Buildings with Directional Sunlight Shadows & Rooftop Details
     this.drawAerialBuildings(ctx, map, game, drewLiveSat, thermal);
 
-    // 5b. Closed-Lasso Region Rescue Polygon Flashes
+    // 5b. Closed-Lasso Region Rescue Polygon Flashes & Combat Decals
     this.drawLassoFlashes(ctx, game);
+    this.drawDecals(ctx, game);
 
     // 6. Street Labels
     this.drawRoadLabels(ctx, map);
@@ -195,8 +213,9 @@ export class CyberMapRenderer {
     // 12. THE LAST GUY SIGNATURE: Giant Pulsing Red-Glowing Monsters!
     this.drawRedMonsters(ctx, game, thermal);
 
-    // 13. Combat Beams, Projectiles, Particles & Floating Callouts
+    // 13. Combat Beams, Projectiles, Shockwaves, Particles & Floating Callouts
     this.drawBeamsAndProjectiles(ctx, game);
+    this.drawShockwaves(ctx, game);
     this.drawParticlesAndText(ctx, game);
 
     // 14. Interactive Tutorial On-Map Beacons
@@ -206,7 +225,7 @@ export class CyberMapRenderer {
 
     ctx.restore();
 
-    // 15. Screen-space Cinematic Aerial Vignette & Thermal Sweep Bar
+    // 15. Screen-space Cinematic Aerial Vignette, Danger Vignette & Thermal Sweep Bar
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
     const vig = ctx.createRadialGradient(
@@ -221,6 +240,29 @@ export class CyberMapRenderer {
     vig.addColorStop(1, thermal ? 'rgba(2, 10, 26, 0.58)' : 'rgba(3, 6, 12, 0.44)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, this.width, this.height);
+
+    if (game.dangerLevel > 0.02) {
+      const dPulse = 0.65 + Math.sin(game.time * 9.5) * 0.35;
+      const dAlpha = Math.min(0.65, game.dangerLevel * (0.36 + dPulse * 0.24));
+      const dvig = ctx.createRadialGradient(
+        this.width / 2,
+        this.height / 2,
+        Math.min(this.width, this.height) * 0.28,
+        this.width / 2,
+        this.height / 2,
+        Math.max(this.width, this.height) * 0.72
+      );
+      dvig.addColorStop(0, 'rgba(255, 20, 48, 0)');
+      dvig.addColorStop(0.68, `rgba(255, 16, 44, ${dAlpha * 0.36})`);
+      dvig.addColorStop(1, `rgba(255, 12, 38, ${dAlpha})`);
+      ctx.fillStyle = dvig;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    if (game.hqHitFlash > 0.01) {
+      ctx.fillStyle = `rgba(255, 24, 52, ${Math.min(0.32, game.hqHitFlash * 0.32)})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
 
     if (thermal) {
       const scanY = ((game.time * 180) % (this.height + 60)) - 30;
@@ -479,6 +521,53 @@ export class CyberMapRenderer {
     ctx.restore();
   }
 
+  drawDecals(ctx, game) {
+    if (!game.decals || game.decals.length === 0) return;
+    ctx.save();
+    for (const d of game.decals) {
+      const alpha = Math.max(0, Math.min(1, d.life / Math.max(0.01, d.maxLife)));
+      if (d.type === 'rail_scorch') {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = alpha * 0.52;
+        ctx.strokeStyle = 'rgba(10, 8, 14, 0.9)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x2, d.y2);
+        ctx.stroke();
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha * 0.42;
+        ctx.strokeStyle = d.color || '#ff4d8d';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const r = Math.max(8, d.radius || 16);
+        const grad = ctx.createRadialGradient(d.x, d.y, r * 0.15, d.x, d.y, r);
+        grad.addColorStop(0, `rgba(6, 8, 12, ${0.62 * alpha})`);
+        grad.addColorStop(0.7, `rgba(12, 10, 14, ${0.44 * alpha})`);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha * 0.58;
+        ctx.strokeStyle = d.color || '#ff2e4c';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, r * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
   drawBuildingCitizenHeat(ctx, map, game, thermal) {
     ctx.save();
     for (const b of map.buildings) {
@@ -657,6 +746,18 @@ export class CyberMapRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
+    const hqSprite = this.assets?.hq;
+    if (hqSprite && hqSprite.ready) {
+      const rBeacon = 52;
+      ctx.save();
+      ctx.translate(hq.x, hq.y);
+      ctx.rotate(game.time * 0.35);
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = (hasLine ? 0.65 : 0.42) + pulse * 0.16;
+      ctx.drawImage(hqSprite.img, -rBeacon, -rBeacon, rBeacon * 2, rBeacon * 2);
+      ctx.restore();
+    }
+
     // Rotating extraction ring & HP gauge
     ctx.beginPath();
     ctx.arc(hq.x, hq.y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hpRatio);
@@ -794,6 +895,50 @@ export class CyberMapRenderer {
         ctx.strokeRect(-5, -5, 10, 10);
       } else {
         ctx.fillRect(-2, -2.5, 13, 5);
+      }
+
+      if (t.muzzleFlash > 0) {
+        const mf = t.muzzleFlash;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (t.type === 'tesla' || t.type === 'relay') {
+          const sparkR = 10 + (1 - mf) * 9;
+          ctx.globalAlpha = mf * 0.88;
+          ctx.strokeStyle = def.color;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(0, 0, sparkR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.2;
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + game.time * 9;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (sparkR - 3), Math.sin(a) * (sparkR - 3));
+            ctx.lineTo(Math.cos(a + 0.15) * (sparkR + 3.5), Math.sin(a + 0.15) * (sparkR + 3.5));
+            ctx.stroke();
+          }
+        } else {
+          const tipX = t.type === 'railgun' ? 14.5 : 11.5;
+          const len = (t.type === 'railgun' ? 14 : 9) * mf;
+          const wing = (t.type === 'railgun' ? 5.5 : 4) * mf;
+          ctx.translate(tipX, 0);
+          ctx.globalAlpha = mf * 0.95;
+          ctx.fillStyle = def.color;
+          ctx.beginPath();
+          ctx.moveTo(len, 0);
+          ctx.lineTo(0, -wing);
+          ctx.lineTo(-2.5, 0);
+          ctx.lineTo(0, wing);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(1.5, 0, 2.8 * mf, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
       ctx.restore();
 
@@ -981,17 +1126,73 @@ export class CyberMapRenderer {
     }
 
     // 5. The Hero ("The Last Guy" Rescue Leader)
+    if (game.heroAfterimages && game.heroAfterimages.length > 0) {
+      for (const af of game.heroAfterimages) {
+        const aAlpha = Math.max(0, af.life / Math.max(0.01, af.maxLife)) * 0.55;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = aAlpha;
+        ctx.translate(af.x, af.y);
+        ctx.rotate(af.angle);
+        ctx.fillStyle = af.fever ? '#ffd166' : '#00f0ff';
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-6, -6);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-6, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     const blinking = h.invulnTimer > 0 && Math.floor(game.time * 16) % 2 === 0;
     if (blinking) ctx.globalAlpha = 0.5;
 
     // Bright hero spotlight aura
     const hGlow = ctx.createRadialGradient(h.x, h.y, 2, h.x, h.y, 20);
-    hGlow.addColorStop(0, 'rgba(0, 240, 255, 0.72)');
+    hGlow.addColorStop(0, line.length >= 30 ? 'rgba(255, 209, 102, 0.78)' : 'rgba(0, 240, 255, 0.72)');
     hGlow.addColorStop(1, 'rgba(0, 240, 255, 0)');
     ctx.fillStyle = hGlow;
     ctx.beginPath();
     ctx.arc(h.x, h.y, 20, 0, Math.PI * 2);
     ctx.fill();
+
+    // Pulsing golden Fever ring when carrying 30+ citizens
+    if (line.length >= 30) {
+      const fPulse = 0.5 + Math.sin(game.time * 8) * 0.5;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(255, 209, 102, ${0.5 + fPulse * 0.42})`;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -game.time * 24;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 13.5 + fPulse * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Slipstream speed streaks when sprinting with trailing citizens
+    if (h.sprinting && line.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(h.x, h.y);
+      ctx.rotate(h.angle);
+      ctx.lineCap = 'round';
+      for (let s = -1; s <= 1; s++) {
+        const sy = s * 5.2;
+        const tailLen = 14 + (s === 0 ? 7 : 0) + Math.sin(game.time * 26 + s * 2) * 3;
+        ctx.strokeStyle = line.length >= 30 ? 'rgba(255, 209, 102, 0.7)' : 'rgba(0, 240, 255, 0.72)';
+        ctx.lineWidth = s === 0 ? 2.0 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-6, sy);
+        ctx.lineTo(-6 - tailLen, sy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(h.x, h.y);
@@ -1085,30 +1286,86 @@ export class CyberMapRenderer {
       ctx.lineWidth = m.type === 'overlord' ? 2.6 : 1.6;
       ctx.stroke();
 
-      // 3. Organic spiked / tendril kaiju silhouette
-      ctx.save();
-      ctx.translate(m.x, m.y);
-      ctx.rotate(m.angle);
-      const spikes = m.type === 'overlord' ? 12 : m.type === 'behemoth' ? 8 : 6;
-      ctx.beginPath();
-      for (let i = 0; i < spikes * 2; i++) {
-        const a = (i * Math.PI) / spikes + game.time * (m.type === 'stalker' ? 3 : 1.5);
-        const rad = i % 2 === 0 ? r * (1.12 + pulse * 0.1) : r * 0.64;
-        i === 0 ? ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad) : ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      }
-      ctx.closePath();
-      ctx.fillStyle = m.hitFlash > 0.2 ? '#ffffff' : '#9b091e';
-      ctx.fill();
-      ctx.strokeStyle = '#ff3855';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      // 2b. Rotating crimson dashed outer ring & undulating tentacles for behemoth & overlord
+      if (m.type === 'behemoth' || m.type === 'overlord') {
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(game.time * (m.type === 'overlord' ? -0.9 : 0.65));
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 11 + pulse * 4, 0, Math.PI * 2);
+        ctx.setLineDash(m.type === 'overlord' ? [8, 5] : [6, 5]);
+        ctx.strokeStyle = `rgba(255, 46, 76, ${0.42 + pulse * 0.34})`;
+        ctx.lineWidth = m.type === 'overlord' ? 2.2 : 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
 
-      // Blazing crimson-white inner core
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
-      ctx.fillStyle = m.hitFlash > 0.2 ? '#ffffff' : '#ff5e73';
-      ctx.fill();
-      ctx.restore();
+        const tentCount = m.type === 'overlord' ? 12 : 8;
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle);
+        ctx.lineCap = 'round';
+        for (let ti = 0; ti < tentCount; ti++) {
+          const baseA = (ti / tentCount) * Math.PI * 2;
+          const wave1 = Math.sin(game.time * 5.2 + ti * 1.3 + m.pulsePhase) * 0.28;
+          const wave2 = Math.cos(game.time * 4.1 - ti * 0.9) * 0.36;
+          const midR = r * 0.92;
+          const tipR = r * (m.type === 'overlord' ? 1.58 : 1.44) + pulse * 3;
+          const x1 = Math.cos(baseA + wave1) * midR;
+          const y1 = Math.sin(baseA + wave1) * midR;
+          const x2 = Math.cos(baseA + wave2) * tipR;
+          const y2 = Math.sin(baseA + wave2) * tipR;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(baseA) * r * 0.45, Math.sin(baseA) * r * 0.45);
+          ctx.quadraticCurveTo(x1, y1, x2, y2);
+          ctx.strokeStyle = m.hitFlash > 0.2 ? 'rgba(255, 220, 225, 0.85)' : 'rgba(255, 38, 68, 0.72)';
+          ctx.lineWidth = m.type === 'overlord' ? 2.6 : 1.9;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 3. Gemini Kaiju sprite blending for behemoth/overlord (fallback to polygon if not ready)
+      const kaijuSprite = this.assets?.kaiju;
+      if ((m.type === 'behemoth' || m.type === 'overlord') && kaijuSprite && kaijuSprite.ready) {
+        const spriteR = r * (m.type === 'overlord' ? 1.55 : 1.45);
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle + Math.PI / 2);
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.94;
+        ctx.drawImage(kaijuSprite.img, -spriteR, -spriteR, spriteR * 2, spriteR * 2);
+        if (m.type === 'overlord' || m.hitFlash > 0.2) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = m.hitFlash > 0.2 ? Math.min(0.9, m.hitFlash) : 0.28 + pulse * 0.24;
+          ctx.drawImage(kaijuSprite.img, -spriteR, -spriteR, spriteR * 2, spriteR * 2);
+        }
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle);
+        const spikes = m.type === 'overlord' ? 12 : m.type === 'behemoth' ? 8 : 6;
+        ctx.beginPath();
+        for (let i = 0; i < spikes * 2; i++) {
+          const a = (i * Math.PI) / spikes + game.time * (m.type === 'stalker' ? 3 : 1.5);
+          const rad = i % 2 === 0 ? r * (1.12 + pulse * 0.1) : r * 0.64;
+          i === 0 ? ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad) : ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fillStyle = m.hitFlash > 0.2 ? '#ffffff' : '#9b091e';
+        ctx.fill();
+        ctx.strokeStyle = '#ff3855';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Blazing crimson-white inner core
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+        ctx.fillStyle = m.hitFlash > 0.2 ? '#ffffff' : '#ff5e73';
+        ctx.fill();
+        ctx.restore();
+      }
 
       // Health bar if damaged or giant boss
       if (m.hp < m.maxHp || m.type === 'overlord') {
@@ -1146,6 +1403,19 @@ export class CyberMapRenderer {
         ctx.lineWidth = b.width;
         ctx.stroke();
       } else {
+        if (b.glowTrail) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = alpha * 0.28;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(b.x1, b.y1);
+          ctx.lineTo(b.x2, b.y2);
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = b.width * 2.6;
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.beginPath();
         ctx.moveTo(b.x1, b.y1);
         ctx.lineTo(b.x2, b.y2);
@@ -1168,6 +1438,31 @@ export class CyberMapRenderer {
       ctx.beginPath();
       ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawShockwaves(ctx, game) {
+    if (!game.shockwaves || game.shockwaves.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const sw of game.shockwaves) {
+      const t = Math.max(0, Math.min(1, 1 - sw.life / Math.max(0.001, sw.maxLife)));
+      const rings = Math.max(1, sw.rings || 2);
+      for (let i = 0; i < rings; i++) {
+        const delay = i * 0.14;
+        const localT = (t - delay) / Math.max(0.05, 1 - delay);
+        if (localT <= 0 || localT >= 1) continue;
+        const eased = 1 - Math.pow(1 - localT, 3);
+        const radius = Math.max(2, sw.maxRadius * eased * (1 - i * 0.12));
+        const alpha = (1 - localT) * (0.85 - i * 0.16);
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.strokeStyle = i === 0 && localT < 0.25 ? '#ffffff' : sw.color;
+        ctx.lineWidth = Math.max(0.6, (1 - localT) * (4.2 - i * 0.8));
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

@@ -17,6 +17,7 @@ const jsModules = [
   'src/osm/presets.js',
   'src/osm/overpassLoader.js',
   'src/osm/compiler.js',
+  'src/assets/embeddedAssets.js',
   'src/engine/game.js',
   'src/render/renderer.js',
   'src/main.js',

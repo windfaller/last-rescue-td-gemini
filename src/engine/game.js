@@ -225,7 +225,19 @@ export class StreetViperGame {
     this.beams = [];
     this.particles = [];
     this.floatTexts = [];
+    this.shockwaves = [];
     this.screenShake = 0;
+    this.hitstopTimer = 0;
+    this.hqHitFlash = 0;
+    this.dangerLevel = 0;
+    this.lastDangerPulseAt = -10;
+    this.fxSeq = 0;
+    this.bossCutIn = null;
+    this.milestoneBanner = null;
+    this.milestoneFlags = { c50: false, c100: false };
+    this.decals = [];
+    this.heroAfterimages = [];
+    this.afterimageAccum = 0;
 
     // UI selection & UX controls
     this.selectedTowerType = 'pulse';
@@ -336,6 +348,11 @@ export class StreetViperGame {
       distToHq: this.map.flowField.dist.get(startNodeId) || 400,
     };
     this.monsters.push(m);
+    if (type === 'overlord') {
+      this.addShockwave(startNode.x, startNode.y, 120, '#ff2e4c', 3, 0.85);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+      this.screenShake = Math.max(this.screenShake, 12);
+    }
     return m;
   }
 
@@ -403,6 +420,7 @@ export class StreetViperGame {
       cooldown: 0,
       angle: 0,
       pulseAnim: 0,
+      muzzleFlash: 0,
     };
     slot.towerId = tower.id;
     this.towers.push(tower);
@@ -534,6 +552,16 @@ export class StreetViperGame {
     }
     this.spawnQueue.sort((a, b) => a.at - b.at);
     const isBoss = this.wave % 5 === 0;
+    if (isBoss) {
+      sfx.bossRoar();
+      this.bossCutIn = {
+        id: ++this.fxSeq,
+        text: '⚠ WARNING // 赤紅母體巨怪來襲',
+        sub: `第 ${this.wave} 波・全屋頂火力集中！`,
+        timer: 3.1,
+        maxTimer: 3.1,
+      };
+    }
     this.addFloatText(this.map.hqNode.x, this.map.hqNode.y - 32, `⚠ 第 ${this.wave} 波巨怪逼近街區！`, '#ff4757');
     this.showToast(
       isBoss ? `⚠ 第 ${this.wave} 波 BOSS：赤紅母體巨怪來襲！` : `⚠ 第 ${this.wave} 波紅光巨怪正逼近安全區`,
@@ -545,11 +573,25 @@ export class StreetViperGame {
   // --- Main Fixed-Timestep Simulation ---
   step(dt) {
     if (this.paused || this.status !== 'playing') return;
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 10);
+      return;
+    }
     this.time += dt;
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 26);
+    if (this.hqHitFlash > 0) this.hqHitFlash = Math.max(0, this.hqHitFlash - dt * 1.8);
     if (this.toast) {
       this.toast.timer -= dt;
       if (this.toast.timer <= 0) this.toast = null;
+    }
+    if (this.bossCutIn) {
+      this.bossCutIn.timer -= dt;
+      if (this.bossCutIn.timer <= 0) this.bossCutIn = null;
+    }
+    if (this.milestoneBanner) {
+      this.milestoneBanner.timer -= dt;
+      if (this.milestoneBanner.timer <= 0) this.milestoneBanner = null;
     }
 
     // 1. Wave Director (paused during onboarding tutorial)
@@ -569,6 +611,7 @@ export class StreetViperGame {
         const clearBonus = 35 + this.wave * 12;
         this.money += clearBonus;
         this.score += clearBonus * 4;
+        sfx.milestoneFanfare(this.wave % 5 === 0 ? 2 : 1);
         this.addFloatText(this.map.hqNode.x, this.map.hqNode.y - 28, `第 ${this.wave} 波守住! +$${clearBonus}`, '#00e68a');
         this.showToast(`第 ${this.wave} 波成功守住！獎勵 +$${clearBonus}`, 'success', 2.4);
 
@@ -602,6 +645,26 @@ export class StreetViperGame {
     this.updateTowers(dt);
     this.updateProjectiles(dt);
     this.updateVisualFx(dt);
+
+    // 6. Smooth danger level from HQ hit flash and nearby heavy monsters (<= 90m)
+    let monsterDanger = 0;
+    for (const m of this.monsters) {
+      if (m.hp <= 0) continue;
+      if (m.type !== 'behemoth' && m.type !== 'overlord') continue;
+      const d = Math.hypot(m.x - this.hero.x, m.y - this.hero.y);
+      if (d < 90) {
+        const prox = 1 - d / 90;
+        const weight = m.type === 'overlord' ? 1.0 : 0.78;
+        monsterDanger = Math.max(monsterDanger, prox * weight);
+      }
+    }
+    const targetDanger = Math.max(0, Math.min(1, Math.max(this.hqHitFlash * 0.9, monsterDanger)));
+    const dangerRate = targetDanger > this.dangerLevel ? 8.0 : 4.0;
+    this.dangerLevel += (targetDanger - this.dangerLevel) * Math.min(1, dt * dangerRate);
+    if (monsterDanger > 0.35 && !this.tutorial.active && this.time - this.lastDangerPulseAt >= 1.1) {
+      sfx.dangerPulse();
+      this.lastDangerPulseAt = this.time;
+    }
   }
 
   recordHeroTrail(x, y) {
@@ -685,6 +748,26 @@ export class StreetViperGame {
     h.x = resolved.x;
     h.y = resolved.y;
 
+    if (h.sprinting) {
+      this.afterimageAccum += dt;
+      if (this.afterimageAccum >= 0.035) {
+        this.afterimageAccum -= 0.035;
+        if (this.heroAfterimages.length >= 10) {
+          this.heroAfterimages.shift();
+        }
+        this.heroAfterimages.push({
+          x: h.x,
+          y: h.y,
+          angle: h.angle,
+          fever: this.line.length >= 30,
+          life: 0.28,
+          maxLife: 0.28,
+        });
+      }
+    } else {
+      this.afterimageAccum = 0;
+    }
+
     this.recordHeroTrail(h.x, h.y);
   }
 
@@ -697,6 +780,32 @@ export class StreetViperGame {
       phase: Math.random() * Math.PI * 2,
     });
     if (this.line.length > this.maxLineLength) this.maxLineLength = this.line.length;
+    if (this.line.length >= 50 && !this.milestoneFlags.c50) {
+      this.milestoneFlags.c50 = true;
+      sfx.milestoneFanfare(1);
+      this.milestoneBanner = {
+        id: ++this.fxSeq,
+        text: '🔥 50人長龍達成！',
+        sub: '人龍撤離倍率飆升，注意紅光巨怪截斷！',
+        color: '#67e8f9',
+        timer: 2.6,
+        maxTimer: 2.6,
+      };
+      this.addShockwave(this.hero.x, this.hero.y, 70, '#67e8f9', 2, 0.5);
+    }
+    if (this.line.length >= 100 && !this.milestoneFlags.c100) {
+      this.milestoneFlags.c100 = true;
+      sfx.milestoneFanfare(2);
+      this.milestoneBanner = {
+        id: ++this.fxSeq,
+        text: '👑 100人史詩長龍！',
+        sub: '滿檔狂熱模式・快帶回安全撤離區大爆發！',
+        color: '#ffd166',
+        timer: 3.0,
+        maxTimer: 3.0,
+      };
+      this.addShockwave(this.hero.x, this.hero.y, 105, '#ffd166', 3, 0.65);
+    }
     if (this.tutorial.active && this.tutorial.step === 0) {
       this.tutorial.peakLine = Math.max(this.tutorial.peakLine, this.line.length);
       if (this.line.length >= 10) {
@@ -894,11 +1003,15 @@ export class StreetViperGame {
     this.spawnBurstParticles(b.cx, b.cy, source === 'closed_loop' ? '#ffd166' : '#ffffff', 18, 85);
 
     if (source === 'winding') {
-      sfx.blockSurge();
+      sfx.encircleBoom(1);
       this.screenShake = Math.max(this.screenShake, 5);
+      this.addShockwave(b.cx, b.cy, Math.max(54, b.radius + 32), '#00f0ff', 2, 0.55);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.035);
       const remMsg = st.citizens > 0 ? ` (剩 ${st.citizens} 人)` : '';
       this.addFloatText(b.cx, b.cy - 12, `⚡ 包圍救援！全棟 ${rescuedNow} 人加入人龍！${remMsg}`, '#00f0ff');
       this.showToast(`⚡ 包圍成功！${b.name || '大樓'} ${rescuedNow} 人加入人龍`, 'success', 2.4);
+    } else if (source === 'closed_loop') {
+      this.addShockwave(b.cx, b.cy, Math.max(46, b.radius + 24), '#ffd166', 2, 0.48);
     }
 
     return rescuedNow;
@@ -933,14 +1046,26 @@ export class StreetViperGame {
     });
 
     if (buildingsRescued >= 2) {
-      sfx.blockSurge();
+      sfx.encircleBoom(buildingsRescued);
       sfx.bank(Math.min(4, buildingsRescued));
       this.screenShake = Math.max(this.screenShake, 7.5);
+      this.addShockwave(cx, cy, Math.min(180, Math.max(90, Math.hypot(bbox.width, bbox.height) * 0.65)), '#ffd166', 3, 0.65);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.05);
+      this.milestoneBanner = {
+        id: ++this.fxSeq,
+        text: `⚡ 連環包圍 ×${buildingsRescued} 棟！`,
+        sub: `瞬間救出 ${totalRescuedNow} 人加入人龍！`,
+        color: '#ffd166',
+        timer: 2.5,
+        maxTimer: 2.5,
+      };
       this.addFloatText(cx, cy - 14, `✦ 封閉套索連救 ${buildingsRescued} 棟！+${totalRescuedNow} 人！`, '#ffd166');
       this.showToast(`✦ 封閉套索連救 ${buildingsRescued} 棟大樓，共 ${totalRescuedNow} 人一次入列！`, 'success', 2.8);
     } else if (buildingsRescued === 1) {
-      sfx.blockSurge();
+      sfx.encircleBoom(1);
       this.screenShake = Math.max(this.screenShake, 5.5);
+      this.addShockwave(cx, cy, Math.min(130, Math.max(68, Math.hypot(bbox.width, bbox.height) * 0.6)), '#00f0ff', 2, 0.55);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.035);
       this.addFloatText(cx, cy - 14, `⚡ 套索封閉秒救！+${totalRescuedNow} 人加入人龍`, '#00f0ff');
       this.showToast(`⚡ 套索封閉成功！全棟 ${totalRescuedNow} 人加入人龍`, 'success', 2.4);
     }
@@ -1146,11 +1271,12 @@ export class StreetViperGame {
           maxLife: 0.28,
         });
 
-        if (h.evacBatchCount % 5 === 1) sfx.bank(Math.min(4, Math.ceil(h.evacBatchCount / 10)));
+        if (h.evacBatchCount % 4 === 1) sfx.evacTick(Math.min(1, h.evacBatchCount / 40));
       }
 
       // Finished emptying the line into Safe Zone!
       if (this.line.length === 0 && h.evacBatchCount > 0) {
+        sfx.bank(Math.min(4, Math.max(2, Math.ceil(h.evacBatchCount / 10))));
         this.spawnBurstParticles(evacZone.x, evacZone.y, '#00e68a', 22, 95);
         this.addFloatText(
           evacZone.x,
@@ -1166,6 +1292,7 @@ export class StreetViperGame {
       }
     } else if (h.evacBatchCount > 0) {
       // Player left zone partway through evacuation — show summary for evacuated batch
+      sfx.bank(Math.min(4, Math.max(2, Math.ceil(h.evacBatchCount / 10))));
       this.addFloatText(
         h.x,
         h.y - 18,
@@ -1246,6 +1373,20 @@ export class StreetViperGame {
         if (m.role === 'assault' && arrivedId === this.map.hqNode.id) {
           this.hqHp = Math.max(0, this.hqHp - m.def.hqDamage);
           this.screenShake = 14;
+          this.hqHitFlash = 1.0;
+          this.addShockwave(this.map.hqNode.x, this.map.hqNode.y, 96, '#ff1738', 3, 0.65);
+          this.addDecal({
+            type: 'scorch_ring',
+            x: this.map.hqNode.x,
+            y: this.map.hqNode.y,
+            radius: 26,
+            x2: this.map.hqNode.x,
+            y2: this.map.hqNode.y,
+            color: '#ff1738',
+            life: 6.0,
+            maxLife: 6.0,
+          });
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
           sfx.hqHit();
           this.spawnBurstParticles(this.map.hqNode.x, this.map.hqNode.y, '#ff1738', 22, 95);
           this.addFloatText(this.map.hqNode.x, this.map.hqNode.y - 24, `安全區受創 -${m.def.hqDamage}!`, '#ff2e4c');
@@ -1362,7 +1503,32 @@ export class StreetViperGame {
         `${monster.def.name} 擊倒! +$${monster.def.bounty}`,
         '#ffd166'
       );
-      if (monster.type === 'overlord') this.screenShake = 14;
+      const isBoss = monster.type === 'overlord';
+      const decalLife = isBoss ? 8.0 : 4.5;
+      this.addDecal({
+        type: 'scorch_ring',
+        x: monster.x,
+        y: monster.y,
+        radius: monster.def.radius * 1.45,
+        x2: monster.x,
+        y2: monster.y,
+        color: '#ff2e4c',
+        life: decalLife,
+        maxLife: decalLife,
+      });
+      if (isBoss) {
+        sfx.monsterDeath(true);
+        this.addShockwave(monster.x, monster.y, monster.def.radius * 4.5, '#ff2e4c', 3, 0.78);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.08);
+        this.screenShake = Math.max(this.screenShake, 16);
+      } else if (monster.type === 'behemoth') {
+        sfx.monsterDeath(false);
+        this.addShockwave(monster.x, monster.y, monster.def.radius * 3.0, '#ff2e4c', 2, 0.52);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.03);
+      } else {
+        sfx.monsterDeath(false);
+        this.addShockwave(monster.x, monster.y, monster.def.radius * 2.5, '#ff4757', 2, 0.4);
+      }
     } else if (Math.random() < 0.35) {
       this.particles.push({
         x: monster.x,
@@ -1381,6 +1547,7 @@ export class StreetViperGame {
   updateTowers(dt) {
     for (const t of this.towers) {
       if (t.pulseAnim > 0) t.pulseAnim = Math.max(0, t.pulseAnim - dt * 3);
+      if (t.muzzleFlash > 0) t.muzzleFlash = Math.max(0, t.muzzleFlash - dt * 8.5);
       const def = TOWER_DEFS[t.type];
       const st = def.stats[t.level - 1];
       const range = st.range * t.rangeBonus;
@@ -1407,7 +1574,9 @@ export class StreetViperGame {
       t.cooldown = 1 / st.fireRate;
       t.angle = Math.atan2(bestTarget.y - t.y, bestTarget.x - t.x);
       t.pulseAnim = 1.0;
-      sfx.shoot(t.type);
+      t.muzzleFlash = 1.0;
+      if (t.type === 'railgun') sfx.railgunBlast();
+      else sfx.shoot(t.type);
 
       if (t.type === 'pulse') {
         this.projectiles.push({
@@ -1436,9 +1605,22 @@ export class StreetViperGame {
           const perp = Math.abs(relX * -dirY + relY * dirX);
           if (perp <= m.def.radius + 9) {
             this.damageMonster(m, st.damage, def.color);
+            this.addShockwave(m.x, m.y, 26, def.color, 2, 0.25);
+            this.screenShake = Math.max(this.screenShake, 3.2);
             hits++;
           }
         }
+        this.addDecal({
+          type: 'rail_scorch',
+          x: t.x,
+          y: t.y,
+          radius: 0,
+          x2: endX,
+          y2: endY,
+          color: def.color,
+          life: 1.4,
+          maxLife: 1.4,
+        });
         this.beams.push({
           x1: t.x,
           y1: t.y,
@@ -1446,8 +1628,9 @@ export class StreetViperGame {
           y2: endY,
           color: def.color,
           width: 4.2,
-          life: 0.24,
-          maxLife: 0.24,
+          glowTrail: true,
+          life: 0.36,
+          maxLife: 0.36,
         });
       } else if (t.type === 'tesla') {
         const hitSet = new Set([bestTarget.id]);
@@ -1562,6 +1745,28 @@ export class StreetViperGame {
     this.floatTexts.push({ x, y, text, color, life: 1.5, maxLife: 1.5 });
   }
 
+  addShockwave(x, y, maxRadius, color, rings = 2, duration = 0.55) {
+    if (this.shockwaves.length >= 24) {
+      this.shockwaves.shift();
+    }
+    this.shockwaves.push({
+      x,
+      y,
+      maxRadius,
+      color,
+      rings,
+      life: duration,
+      maxLife: duration,
+    });
+  }
+
+  addDecal(decal) {
+    if (this.decals.length >= 40) {
+      this.decals.shift();
+    }
+    this.decals.push(decal);
+  }
+
   updateVisualFx(dt) {
     for (let i = this.beams.length - 1; i >= 0; i--) {
       this.beams[i].life -= dt;
@@ -1585,6 +1790,18 @@ export class StreetViperGame {
     for (let i = this.lassoFlashes.length - 1; i >= 0; i--) {
       this.lassoFlashes[i].life -= dt;
       if (this.lassoFlashes[i].life <= 0) this.lassoFlashes.splice(i, 1);
+    }
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      this.shockwaves[i].life -= dt;
+      if (this.shockwaves[i].life <= 0) this.shockwaves.splice(i, 1);
+    }
+    for (let i = this.decals.length - 1; i >= 0; i--) {
+      this.decals[i].life -= dt;
+      if (this.decals[i].life <= 0) this.decals.splice(i, 1);
+    }
+    for (let i = this.heroAfterimages.length - 1; i >= 0; i--) {
+      this.heroAfterimages[i].life -= dt;
+      if (this.heroAfterimages[i].life <= 0) this.heroAfterimages.splice(i, 1);
     }
   }
 }
