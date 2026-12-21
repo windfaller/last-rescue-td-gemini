@@ -886,8 +886,8 @@ dialog::backdrop {
         </div>
         <button id="btn-tut-skip" type="button" class="tut-skip">略過</button>
       </div>
-      <div id="tut-title" class="tut-title">步驟 1：貼近或繞行大樓救出 10 名市民</div>
-      <p id="tut-body" class="tut-body">用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵自由穿梭街道，貼近發光大樓拉出白色光點市民；<strong>繞完整棟大樓</strong>更可秒救全棟！</p>
+      <div id="tut-title" class="tut-title">步驟 1：貼近、畫線加速或繞圈全救 10 名市民</div>
+      <p id="tut-body" class="tut-body">用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵穿梭街道，青色<strong>套索軌跡</strong>會隨包圍幅度加快拉人（25% 起即可遠距牽引）；繞滿一圈或讓軌跡<strong>自交封閉</strong>成圈更能瞬間全救單棟或多棟大樓！</p>
       <ul id="tut-tips" class="tut-tips" hidden>
         <li><strong>🔴 閃避發紅光的巨怪：</strong>人龍若被巨怪截斷，尾段市民會四散（不會直接輸），繞回去可重新收攏！</li>
         <li><strong>🏃 Shift 衝刺收束人龍：</strong>按住 <kbd>Shift</kbd> 或右鍵能加速並收緊長龍隊形，從巨怪與大樓縫隙間穿過。</li>
@@ -1010,7 +1010,7 @@ dialog::backdrop {
       </div>
       <div class="dlg-body" style="font-size: 13px; line-height: 1.65; color: #cbd5e1;">
         <div><strong style="color: #ffffff;">1. 衛星空照自由跑動＋救人長龍：</strong>用 <kbd>WASD</kbd> / 方向鍵在真實大樓與圓環街道間 360° 自由移動。貼近受困大樓就會把市民拉出來排成一條發光的<strong>白色光點人龍</strong>緊跟在身後！</div>
-        <div><strong style="color: var(--cyan);">2. 包圍大樓秒救全棟：</strong>沿著一棟大樓外圍<strong>繞行一圈</strong>，可瞬間把整棟樓內數十名受困市民全部拉出來加入長龍！</div>
+        <div><strong style="color: var(--cyan);">2. 套索軌跡加速與封閉連救：</strong>移動會拖出青色<strong>套索軌跡</strong>，隨包圍弧度逐步加速拉人（達 25% 即啟動遠距牽引），且大弧線可同時累積多棟大樓進度！繞滿一圈或讓軌跡任意段<strong>交會封閉</strong>成多邊形，可瞬間秒救圈內單棟或多棟大樓全數市民！</div>
         <div><strong style="color: var(--emerald);">3. 帶領長龍進安全區撤離變現：</strong>把長長的白色人龍帶進綠色<strong>安全撤離區</strong>（或自己建的 <strong>前線撤離站 [4]</strong>），市民將大量湧入撤離並轉化為防禦塔資金——人龍越長，倍率獎金越高（最高 ×3.0）！</div>
         <div><strong style="color: var(--crimson);">4. 閃避發紅光的巨怪：</strong>街道與圓環上有發著強烈紅光的巨大怪物巡邏並於各波進攻安全區。人龍被巨怪截斷時，尾段市民會四散（可回頭重新救回，不會直接輸）；安全區 HP 歸零才會戰敗。</div>
         <div><strong style="color: var(--amber);">5. 屋頂塔防壓制巨怪：</strong>左鍵點擊大樓屋頂（＋）直接蓋防禦塔（高樓享有射程加成），按 <kbd>Space</kbd> 開熱像儀、<kbd>Shift</kbd> 衝刺收緊隊形鑽過巨怪！</div>
@@ -2439,6 +2439,22 @@ function compileOsmMap(osmData) {
 const MAX_LINE_CITIZENS = 360;
 const TRAIL_STEP_METERS = 2.0;
 
+const LASSO_STEP_METERS = 3.5;
+const MAX_LASSO_LENGTH = 1150;
+const MAX_LASSO_POINTS = 340;
+const LASSO_IDLE_FADE_SEC = 2.8;
+const LASSO_IDLE_RESET_SEC = 5.0;
+const LASSO_NEAR_CLOSE_DIST = 42;
+const MIN_CLOSE_SEGMENT_GAP = 3;
+const MIN_CLOSE_POLYGON_AREA = 1800;
+const MIN_CLOSE_POLYGON_SPAN = 22;
+const ENCIRCLE_FULL_ANGLE = 4.85;
+const WRAP_TRACK_MARGIN = 260;
+const BASE_LURE_RATE = 6.0;
+const PARTIAL_PULL_MIN_PROGRESS = 0.25;
+const MAX_WRAP_PULL_RADIUS = 240;
+const MAX_LURE_RATE = 28.0;
+
 function pointInPolygon(px, py, pts) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -2448,6 +2464,63 @@ function pointInPolygon(px, py, pts) {
     if (intersect) inside = !inside;
   }
   return inside;
+}
+
+function segmentIntersection(a, b, c, d) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const cdx = d.x - c.x;
+  const cdy = d.y - c.y;
+  const denom = abx * cdy - aby * cdx;
+  if (Math.abs(denom) < 1e-9) return null;
+  const acx = c.x - a.x;
+  const acy = c.y - a.y;
+  const t = (acx * cdy - acy * cdx) / denom;
+  const u = (acx * aby - acy * abx) / denom;
+  if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+    return {
+      x: a.x + t * abx,
+      y: a.y + t * aby,
+      t,
+      u,
+    };
+  }
+  return null;
+}
+
+function lassoPolygonArea(pts) {
+  if (!pts || pts.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+function lassoPolygonBounds(pts) {
+  if (!pts || pts.length === 0) {
+    return { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 0, height: 0 };
+  }
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
 }
 
 function closestPointOnSegment(px, py, ax, ay, bx, by) {
@@ -2554,6 +2627,11 @@ class StreetViperGame {
         lureAccum: 0,
         lastAngle: null,
         sweptAngle: 0,
+        encircleProgress: 0,
+        rescueSpeedMult: 1.0,
+        rescueRate: 0,
+        rescueMode: 'none',
+        lastExitPt: null,
         encircledFlash: 0,
         refillTimer: 22 + Math.random() * 18,
       });
@@ -2605,6 +2683,14 @@ class StreetViperGame {
       evacBatchCount: 0,
       evacBatchCash: 0,
     };
+
+    // Independent Rescue & Encirclement Lasso State
+    this.lassoPath = [{ x: hq.x, y: hq.y - 20, cumDist: 0 }];
+    this.lassoTotalDist = 0;
+    this.lassoSpan = 0;
+    this.lassoIdleTimer = 0;
+    this.lassoCloseHint = null;
+    this.lassoFlashes = [];
 
     // Spawn 2 iconic patrolling Giant Red-Glowing Monsters right away (signature Last Guy tension!)
     this.spawnInitialPatrolMonsters();
@@ -3046,9 +3132,265 @@ class StreetViperGame {
     return true;
   }
 
+  resetLasso(resetBuildings = true) {
+    const hx = this.hero ? this.hero.x : this.map.hqNode.x;
+    const hy = this.hero ? this.hero.y : this.map.hqNode.y - 20;
+    this.lassoPath = [{ x: hx, y: hy, cumDist: 0 }];
+    this.lassoTotalDist = 0;
+    this.lassoSpan = 0;
+    this.lassoIdleTimer = 0;
+    this.lassoCloseHint = null;
+
+    if (resetBuildings) {
+      for (const st of this.buildingStates.values()) {
+        st.lastAngle = null;
+        st.sweptAngle = 0;
+        st.encircleProgress = 0;
+        st.rescueSpeedMult = 1.0;
+        st.rescueRate = 0;
+        st.rescueMode = 'none';
+        st.lastExitPt = null;
+      }
+    }
+  }
+
+  recomputeBuildingWinding() {
+    for (const b of this.map.buildings) {
+      const st = this.buildingStates.get(b.id);
+      if (!st) continue;
+      st.sweptAngle = 0;
+      st.encircleProgress = 0;
+      st.lastAngle = null;
+
+      if (st.citizens <= 0 || !this.lassoPath || this.lassoPath.length < 2) continue;
+      const trackR = b.radius + WRAP_TRACK_MARGIN;
+      for (let k = 0; k < this.lassoPath.length; k++) {
+        const pt = this.lassoPath[k];
+        if (Math.hypot(pt.x - b.cx, pt.y - b.cy) <= trackR) {
+          const ang = Math.atan2(pt.y - b.cy, pt.x - b.cx);
+          if (st.lastAngle !== null) {
+            const delta = normalizeAngleDelta(ang - st.lastAngle);
+            if (Math.abs(delta) < 1.2) {
+              st.sweptAngle += delta;
+            }
+          }
+          st.lastAngle = ang;
+        } else {
+          st.lastAngle = null;
+        }
+      }
+      st.encircleProgress = Math.min(1, Math.abs(st.sweptAngle) / ENCIRCLE_FULL_ANGLE);
+    }
+  }
+
+  pruneLassoPath() {
+    if (!this.lassoPath || this.lassoPath.length <= 2) return false;
+    let pruned = false;
+    while (
+      this.lassoPath.length > 2 &&
+      (this.lassoPath.length > MAX_LASSO_POINTS ||
+        this.lassoTotalDist - this.lassoPath[0].cumDist > MAX_LASSO_LENGTH)
+    ) {
+      this.lassoPath.shift();
+      pruned = true;
+    }
+    if (pruned) {
+      this.recomputeBuildingWinding();
+    }
+    return pruned;
+  }
+
+  processLassoMove(prevPt, currPt) {
+    if (!this.lassoPath || this.lassoPath.length === 0) {
+      this.lassoPath = [{ x: prevPt.x, y: prevPt.y, cumDist: 0 }];
+      this.lassoTotalDist = 0;
+    }
+
+    const segLen = Math.hypot(currPt.x - prevPt.x, currPt.y - prevPt.y);
+    if (segLen < 1e-6) return { closed: false };
+
+    const m = this.lassoPath.length;
+    for (let i = m - MIN_CLOSE_SEGMENT_GAP; i >= 0; i--) {
+      const p1 = this.lassoPath[i];
+      const p2 = this.lassoPath[i + 1];
+      if (!p1 || !p2) continue;
+      const hit = segmentIntersection(prevPt, currPt, p1, p2);
+      if (hit) {
+        const polygon = [{ x: hit.x, y: hit.y }, ...this.lassoPath.slice(i + 1)];
+        if (polygon.length >= 3) {
+          const area = lassoPolygonArea(polygon);
+          const bbox = lassoPolygonBounds(polygon);
+          if (area >= MIN_CLOSE_POLYGON_AREA && Math.min(bbox.width, bbox.height) >= MIN_CLOSE_POLYGON_SPAN) {
+            this.triggerClosedRegionRescue(polygon, area, bbox);
+            return { closed: true, area, polygon };
+          }
+        }
+      }
+    }
+
+    this.lassoTotalDist += segLen;
+    this.lassoPath.push({ x: currPt.x, y: currPt.y, cumDist: this.lassoTotalDist });
+
+    for (const b of this.map.buildings) {
+      const st = this.buildingStates.get(b.id);
+      if (!st || st.citizens <= 0) continue;
+      const trackR = b.radius + WRAP_TRACK_MARGIN;
+      if (Math.hypot(currPt.x - b.cx, currPt.y - b.cy) <= trackR) {
+        if (st.lastAngle === null && Math.hypot(prevPt.x - b.cx, prevPt.y - b.cy) <= trackR) {
+          st.lastAngle = Math.atan2(prevPt.y - b.cy, prevPt.x - b.cx);
+        }
+        const ang = Math.atan2(currPt.y - b.cy, currPt.x - b.cx);
+        if (st.lastAngle !== null) {
+          const delta = normalizeAngleDelta(ang - st.lastAngle);
+          if (Math.abs(delta) < 1.2) {
+            st.sweptAngle += delta;
+          }
+        }
+        st.lastAngle = ang;
+        st.encircleProgress = Math.min(1, Math.abs(st.sweptAngle) / ENCIRCLE_FULL_ANGLE);
+      } else {
+        st.lastAngle = null;
+      }
+    }
+
+    this.pruneLassoPath();
+
+    const pathBounds = lassoPolygonBounds(this.lassoPath);
+    this.lassoSpan = Math.hypot(pathBounds.width, pathBounds.height);
+
+    let bestHint = null;
+    const len = this.lassoPath.length;
+    if (len >= MIN_CLOSE_SEGMENT_GAP + 2) {
+      for (let i = len - MIN_CLOSE_SEGMENT_GAP - 1; i >= 0; i--) {
+        const p1 = this.lassoPath[i];
+        const p2 = this.lassoPath[i + 1];
+        const snap = closestPointOnSegment(currPt.x, currPt.y, p1.x, p1.y, p2.x, p2.y);
+        if (snap.dist <= LASSO_NEAR_CLOSE_DIST && snap.dist > 1) {
+          const candPoly = [{ x: snap.x, y: snap.y }, ...this.lassoPath.slice(i + 1)];
+          if (candPoly.length >= 3) {
+            const area = lassoPolygonArea(candPoly);
+            const bbox = lassoPolygonBounds(candPoly);
+            if (area >= MIN_CLOSE_POLYGON_AREA && Math.min(bbox.width, bbox.height) >= MIN_CLOSE_POLYGON_SPAN) {
+              if (!bestHint || snap.dist < bestHint.dist) {
+                bestHint = { active: true, x: snap.x, y: snap.y, dist: snap.dist, area };
+              }
+            }
+          }
+        }
+      }
+    }
+    this.lassoCloseHint = bestHint;
+
+    return { closed: false };
+  }
+
+  rescueBuildingAll(b, st, source = 'winding') {
+    if (!st || st.citizens <= 0) return 0;
+    const room = Math.max(0, MAX_LINE_CITIZENS - this.line.length);
+    if (room <= 0) {
+      if (source === 'winding') {
+        this.addFloatText(b.cx, b.cy - 12, `人龍已滿 (${MAX_LINE_CITIZENS}人)！先回安全區撤離`, '#ffd166');
+      }
+      return 0;
+    }
+
+    const rescuedNow = Math.min(st.citizens, room);
+    st.citizens -= rescuedNow;
+    st.lureAccum = 0;
+    st.sweptAngle = 0;
+    st.encircleProgress = 0;
+    st.lastAngle = null;
+    st.rescueRate = 0;
+    st.rescueMode = 'none';
+    st.rescueSpeedMult = 1.0;
+    st.lastExitPt = null;
+    st.encircledFlash = 1.2;
+
+    this.encirclements += 1;
+    this.score += rescuedNow * (source === 'closed_loop' ? 18 : 15);
+
+    for (let k = 0; k < rescuedNow; k++) {
+      const a = (k / Math.max(1, rescuedNow)) * Math.PI * 2;
+      const px = b.cx + Math.cos(a) * (b.radius + 4);
+      const py = b.cy + Math.sin(a) * (b.radius + 4);
+      this.addCitizenToLine(px, py);
+    }
+
+    this.spawnBurstParticles(b.cx, b.cy, source === 'closed_loop' ? '#ffd166' : '#ffffff', 18, 85);
+
+    if (source === 'winding') {
+      sfx.blockSurge();
+      this.screenShake = Math.max(this.screenShake, 5);
+      const remMsg = st.citizens > 0 ? ` (剩 ${st.citizens} 人)` : '';
+      this.addFloatText(b.cx, b.cy - 12, `⚡ 包圍救援！全棟 ${rescuedNow} 人加入人龍！${remMsg}`, '#00f0ff');
+      this.showToast(`⚡ 包圍成功！${b.name || '大樓'} ${rescuedNow} 人加入人龍`, 'success', 2.4);
+    }
+
+    return rescuedNow;
+  }
+
+  triggerClosedRegionRescue(polygon, area, bbox) {
+    let buildingsRescued = 0;
+    let totalRescuedNow = 0;
+
+    for (const b of this.map.buildings) {
+      const st = this.buildingStates.get(b.id);
+      if (!st || st.citizens <= 0) continue;
+      if (pointInPolygon(b.cx, b.cy, polygon)) {
+        const count = this.rescueBuildingAll(b, st, 'closed_loop');
+        if (count > 0) {
+          buildingsRescued += 1;
+          totalRescuedNow += count;
+        }
+      }
+    }
+
+    const cx = (bbox.minX + bbox.maxX) / 2;
+    const cy = (bbox.minY + bbox.maxY) / 2;
+
+    this.lassoFlashes.push({
+      polygon: polygon.map((p) => ({ x: p.x, y: p.y })),
+      buildingsRescued,
+      citizensRescued: totalRescuedNow,
+      area,
+      life: buildingsRescued > 0 ? 0.95 : 0.45,
+      maxLife: buildingsRescued > 0 ? 0.95 : 0.45,
+    });
+
+    if (buildingsRescued >= 2) {
+      sfx.blockSurge();
+      sfx.bank(Math.min(4, buildingsRescued));
+      this.screenShake = Math.max(this.screenShake, 7.5);
+      this.addFloatText(cx, cy - 14, `✦ 封閉套索連救 ${buildingsRescued} 棟！+${totalRescuedNow} 人！`, '#ffd166');
+      this.showToast(`✦ 封閉套索連救 ${buildingsRescued} 棟大樓，共 ${totalRescuedNow} 人一次入列！`, 'success', 2.8);
+    } else if (buildingsRescued === 1) {
+      sfx.blockSurge();
+      this.screenShake = Math.max(this.screenShake, 5.5);
+      this.addFloatText(cx, cy - 14, `⚡ 套索封閉秒救！+${totalRescuedNow} 人加入人龍`, '#00f0ff');
+      this.showToast(`⚡ 套索封閉成功！全棟 ${totalRescuedNow} 人加入人龍`, 'success', 2.4);
+    }
+
+    this.resetLasso(true);
+  }
+
   updateBuildingsAndRescue(dt) {
     const h = this.hero;
-    const heroMoving = Math.hypot(h.vx, h.vy) > 10;
+    const lastPt = this.lassoPath[this.lassoPath.length - 1];
+    const stepDist = lastPt ? Math.hypot(h.x - lastPt.x, h.y - lastPt.y) : Infinity;
+
+    if (stepDist >= LASSO_STEP_METERS) {
+      this.lassoIdleTimer = 0;
+      this.processLassoMove(lastPt || { x: h.x, y: h.y }, { x: h.x, y: h.y });
+    } else if (this.lassoPath.length > 1) {
+      this.lassoIdleTimer += dt;
+      if (this.lassoIdleTimer >= LASSO_IDLE_RESET_SEC) {
+        this.resetLasso(true);
+      }
+    } else {
+      this.lassoIdleTimer = 0;
+    }
+
+    const loopSpanBonus = Math.min(0.8, (this.lassoSpan / 280) * 0.8);
 
     for (const b of this.map.buildings) {
       const st = this.buildingStates.get(b.id);
@@ -3067,55 +3409,27 @@ class StreetViperGame {
       if (st.citizens <= 0) {
         st.lastAngle = null;
         st.sweptAngle = 0;
+        st.encircleProgress = 0;
+        st.rescueRate = 0;
+        st.rescueMode = 'none';
+        st.rescueSpeedMult = 1.0;
+        st.lastExitPt = null;
         continue;
       }
 
-      const distToCenter = Math.hypot(h.x - b.cx, h.y - b.cy);
-
-      // 1. Building Encirclement Detector (Signature The Last Guy mechanic!)
-      if (distToCenter <= b.radius + 46) {
-        const ang = Math.atan2(h.y - b.cy, h.x - b.cx);
-        if (st.lastAngle !== null && heroMoving) {
-          const delta = normalizeAngleDelta(ang - st.lastAngle);
-          if (Math.abs(delta) < 1.2) {
-            st.sweptAngle += delta;
-          }
-        }
-        st.lastAngle = ang;
-
-        // Completed ~280° encirclement around building -> MASS RESCUE BURST!
-        if (Math.abs(st.sweptAngle) >= 4.85) {
-          const rescuedNow = st.citizens;
-          st.citizens = 0;
-          st.sweptAngle = 0;
-          st.lastAngle = null;
-          st.encircledFlash = 1.2;
-          this.encirclements += 1;
-          this.score += rescuedNow * 15;
-          sfx.blockSurge();
-          this.screenShake = Math.max(this.screenShake, 5);
-
-          for (let k = 0; k < rescuedNow; k++) {
-            const a = (k / Math.max(1, rescuedNow)) * Math.PI * 2;
-            const px = b.cx + Math.cos(a) * (b.radius + 4);
-            const py = b.cy + Math.sin(a) * (b.radius + 4);
-            this.addCitizenToLine(px, py);
-          }
-          this.spawnBurstParticles(b.cx, b.cy, '#ffffff', 18, 85);
-          this.addFloatText(b.cx, b.cy - 12, `⚡ 包圍救援！全棟 ${rescuedNow} 人加入人龍！`, '#00f0ff');
-          this.showToast(`⚡ 包圍成功！${b.name || '大樓'} 全棟 ${rescuedNow} 人加入人龍`, 'success', 2.4);
-          continue;
-        }
-      } else {
-        st.lastAngle = null;
-        st.sweptAngle *= Math.max(0, 1 - dt * 1.4);
+      // 1. Full winding completion (keeps lassoPath intact so wide arcs can keep wrapping other buildings)
+      if (st.encircleProgress >= 1.0) {
+        this.rescueBuildingAll(b, st, 'winding');
+        if (st.citizens <= 0) continue;
       }
 
-      // 2. Proximity Sidewalk Lure (citizens stream out when hero walks closely beside building!)
-      if (distToCenter <= b.radius + 22) {
-        // Confirm exact closest edge distance so narrow streets feel great
-        let edgeDist = Infinity;
-        let exitPt = { x: h.x, y: h.y };
+      // 2. Progressive rescue speed (proximity lure + partial-wrap remote pull)
+      const distToCenter = Math.hypot(h.x - b.cx, h.y - b.cy);
+      const maxPullDist = b.radius + Math.min(MAX_WRAP_PULL_RADIUS, Math.max(95, this.lassoSpan * 0.55));
+      let edgeDist = Infinity;
+      let exitPt = null;
+
+      if (distToCenter <= Math.max(b.radius + 24, maxPullDist)) {
         for (let i = 0; i < b.points.length; i++) {
           const p1 = b.points[i];
           const p2 = b.points[(i + 1) % b.points.length];
@@ -3125,18 +3439,45 @@ class StreetViperGame {
             exitPt = res;
           }
         }
-        if (edgeDist <= 18) {
-          st.lureAccum += dt * 7.5;
-          while (st.lureAccum >= 1 && st.citizens > 0) {
-            st.lureAccum -= 1;
-            if (this.addCitizenToLine(exitPt.x, exitPt.y)) {
-              st.citizens -= 1;
-              if (this.line.length % 3 === 1) sfx.pickup(Math.min(10, Math.floor(this.line.length / 8)));
-            } else {
-              break;
-            }
+      }
+
+      let rate = 0;
+      let mult = 1 + st.encircleProgress * 3.0 + loopSpanBonus;
+      let mode = 'none';
+
+      if (edgeDist <= 18) {
+        rate = Math.min(MAX_LURE_RATE, BASE_LURE_RATE * mult);
+        mode = 'proximity';
+      } else if (
+        st.encircleProgress >= PARTIAL_PULL_MIN_PROGRESS &&
+        distToCenter <= maxPullDist
+      ) {
+        rate = Math.min(
+          MAX_LURE_RATE,
+          1.6 + Math.pow(st.encircleProgress, 1.4) * 14.0 * (1 + loopSpanBonus * 0.5)
+        );
+        mult = rate / BASE_LURE_RATE;
+        mode = 'partial_wrap';
+      }
+
+      st.rescueRate = rate;
+      st.rescueSpeedMult = mult;
+      st.rescueMode = mode;
+
+      if (rate > 0 && exitPt) {
+        st.lastExitPt = { x: exitPt.x, y: exitPt.y };
+        st.lureAccum += dt * rate;
+        while (st.lureAccum >= 1 && st.citizens > 0) {
+          st.lureAccum -= 1;
+          if (this.addCitizenToLine(st.lastExitPt.x, st.lastExitPt.y)) {
+            st.citizens -= 1;
+            if (this.line.length % 3 === 1) sfx.pickup(Math.min(10, Math.floor(this.line.length / 8)));
+          } else {
+            break;
           }
         }
+      } else {
+        st.lastExitPt = null;
       }
     }
   }
@@ -3399,6 +3740,7 @@ class StreetViperGame {
         );
         h.x = pushed.x;
         h.y = pushed.y;
+        this.resetLasso(true);
         if (this.line.length > 0) {
           this.cutLineAt(Math.max(0, this.line.length - Math.min(12, this.line.length)), m);
         } else {
@@ -3665,6 +4007,10 @@ class StreetViperGame {
       f.life -= dt;
       if (f.life <= 0) this.floatTexts.splice(i, 1);
     }
+    for (let i = this.lassoFlashes.length - 1; i >= 0; i--) {
+      this.lassoFlashes[i].life -= dt;
+      if (this.lassoFlashes[i].life <= 0) this.lassoFlashes.splice(i, 1);
+    }
   }
 }
 
@@ -3834,6 +4180,9 @@ class CyberMapRenderer {
     // 5. Real Buildings with Directional Sunlight Shadows & Rooftop Details
     this.drawAerialBuildings(ctx, map, game, drewLiveSat, thermal);
 
+    // 5b. Closed-Lasso Region Rescue Polygon Flashes
+    this.drawLassoFlashes(ctx, game);
+
     // 6. Street Labels
     this.drawRoadLabels(ctx, map);
 
@@ -3853,6 +4202,9 @@ class CyberMapRenderer {
     // 10. Clickable Rooftop Turret Slots & Built Defense Turrets
     this.drawBuildSlots(ctx, map, game);
     this.drawTowers(ctx, game);
+
+    // 10b. Active Glowing Lasso Trace & Near-Closure Snap Indicator
+    this.drawLassoTrace(ctx, game, thermal);
 
     // 11. THE LAST GUY SIGNATURE: Flowing White-Dot Citizen Chain + Scattered Panicked Dots + Hero!
     this.drawCitizenCrowdAndHero(ctx, game);
@@ -4115,6 +4467,35 @@ class CyberMapRenderer {
     ctx.restore();
   }
 
+  drawLassoFlashes(ctx, game) {
+    if (!game.lassoFlashes || game.lassoFlashes.length === 0) return;
+    ctx.save();
+    for (const f of game.lassoFlashes) {
+      if (!f.polygon || f.polygon.length < 3) continue;
+      const alpha = Math.max(0, Math.min(1, f.life / Math.max(0.01, f.maxLife)));
+      ctx.beginPath();
+      f.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+
+      if (f.buildingsRescued >= 2) {
+        ctx.fillStyle = `rgba(255, 209, 102, ${0.28 * alpha})`;
+        ctx.strokeStyle = `rgba(255, 209, 102, ${0.95 * alpha})`;
+        ctx.lineWidth = 3.2;
+      } else if (f.buildingsRescued === 1) {
+        ctx.fillStyle = `rgba(0, 240, 255, ${0.24 * alpha})`;
+        ctx.strokeStyle = `rgba(0, 240, 255, ${0.92 * alpha})`;
+        ctx.lineWidth = 2.6;
+      } else {
+        ctx.fillStyle = `rgba(148, 210, 255, ${0.08 * alpha})`;
+        ctx.strokeStyle = `rgba(148, 210, 255, ${0.35 * alpha})`;
+        ctx.lineWidth = 1.4;
+      }
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawBuildingCitizenHeat(ctx, map, game, thermal) {
     ctx.save();
     for (const b of map.buildings) {
@@ -4138,29 +4519,60 @@ class CyberMapRenderer {
         ctx.fill();
       }
 
-      // Encirclement progress ring + self-explanatory badge when looping around a building!
-      const sweepRatio = Math.min(1, Math.abs(st.sweptAngle) / 4.85);
-      if (sweepRatio > 0.22) {
-        const ringR = b.radius + 5;
-        // Full dashed guide circle so player sees how much of the loop remains
+      // Subtle white dashed extraction tether while actively pulling citizens
+      const isPulling = st.rescueRate > 0;
+      if (isPulling && st.lastExitPt) {
+        ctx.beginPath();
+        ctx.moveTo(st.lastExitPt.x, st.lastExitPt.y);
+        ctx.lineTo(game.hero.x, game.hero.y);
+        ctx.setLineDash([4, 5]);
+        ctx.lineDashOffset = -game.time * 28;
+        ctx.strokeStyle =
+          st.rescueMode === 'partial_wrap'
+            ? 'rgba(255, 255, 255, 0.72)'
+            : 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = st.rescueMode === 'partial_wrap' ? 1.8 : 1.4;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Encirclement progress ring + progressive rescue pill
+      const progress = st.encircleProgress || 0;
+      const ringR = b.radius + 5;
+      const arcColor =
+        progress >= 0.85
+          ? `rgba(255, 209, 102, ${0.72 + Math.sin(game.time * 12) * 0.28})`
+          : progress >= 0.5
+          ? '#5ef2ff'
+          : '#00f0ff';
+
+      if (progress >= 0.14) {
         ctx.beginPath();
         ctx.arc(b.cx, b.cy, ringR, 0, Math.PI * 2);
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.3)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Active glowing cyan progress arc
         ctx.beginPath();
-        ctx.arc(b.cx, b.cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sweepRatio);
-        ctx.strokeStyle = '#00f0ff';
+        ctx.arc(b.cx, b.cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
+        ctx.strokeStyle = arcColor;
         ctx.lineWidth = 3.2;
         ctx.stroke();
+      }
 
-        // Crisp self-explanatory floating pill ("繞圈全救 65%")
-        const pct = Math.min(99, Math.round(sweepRatio * 100));
-        const hint = `繞圈全救 ${pct}%`;
+      if (progress >= 0.14 || isPulling) {
+        const pct = Math.min(99, Math.round(progress * 100));
+        let hint;
+        if (this.cam.zoom < 0.75) {
+          hint = pct > 0 ? `${pct}%` : `×${st.rescueSpeedMult.toFixed(1)}`;
+        } else if (isPulling) {
+          hint = `×${st.rescueSpeedMult.toFixed(1)} · ${pct}%`;
+        } else {
+          hint = `包圍 ${pct}%`;
+        }
+        const pillColor = progress >= 0.85 ? '#ffd166' : isPulling ? '#5ef2ff' : '#00f0ff';
         ctx.font = '700 9.5px system-ui, sans-serif';
         const hw = ctx.measureText(hint).width + 10;
         const hy = b.cy - ringR - 11;
@@ -4168,10 +4580,10 @@ class CyberMapRenderer {
         ctx.beginPath();
         ctx.roundRect(b.cx - hw / 2, hy - 8, hw, 16, 4);
         ctx.fill();
-        ctx.strokeStyle = '#00f0ff';
+        ctx.strokeStyle = pillColor;
         ctx.lineWidth = 1.1;
         ctx.stroke();
-        ctx.fillStyle = '#67e8f9';
+        ctx.fillStyle = progress >= 0.85 ? '#ffe699' : '#67e8f9';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(hint, b.cx, hy);
@@ -4410,6 +4822,109 @@ class CyberMapRenderer {
         ctx.fill();
       }
     }
+    ctx.restore();
+  }
+
+  drawLassoTrace(ctx, game, thermal) {
+    const path = game.lassoPath;
+    if (!path || path.length < 2) return;
+
+    const h = game.hero;
+    const idleFade =
+      game.lassoIdleTimer > 2.8
+        ? Math.max(0.14, 1 - (game.lassoIdleTimer - 2.8) / (5.0 - 2.8))
+        : 1.0;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 1. Glowing cyan halo along the active lasso trace
+    ctx.beginPath();
+    ctx.moveTo(path[0].x, path[0].y);
+    for (let i = 1; i < path.length; i++) {
+      ctx.lineTo(path[i].x, path[i].y);
+    }
+    ctx.lineTo(h.x, h.y);
+
+    ctx.strokeStyle = `rgba(0, 240, 255, ${(thermal ? 0.34 : 0.22) * idleFade})`;
+    ctx.lineWidth = thermal ? 7.5 : 5.5;
+    ctx.stroke();
+
+    // 2. Animated dashed electric cyan core line
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -game.time * 38;
+    ctx.strokeStyle = `rgba(94, 242, 255, ${0.88 * idleFade})`;
+    ctx.lineWidth = 2.1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. Start-point pulsing beacon (+ multi-building wrap badge if wrapping >= 2 buildings)
+    const startPt = path[0];
+    const pulse = 0.5 + Math.sin(game.time * 5.5) * 0.5;
+    ctx.globalAlpha = idleFade;
+    ctx.beginPath();
+    ctx.arc(startPt.x, startPt.y, 4.5 + pulse * 3.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(startPt.x, startPt.y, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#5ef2ff';
+    ctx.fill();
+
+    let wrappedCount = 0;
+    for (const b of game.map.buildings) {
+      const st = game.buildingStates.get(b.id);
+      if (st && st.citizens > 0 && st.encircleProgress >= 0.14) {
+        wrappedCount++;
+      }
+    }
+    if (wrappedCount >= 2) {
+      const pill = `框住 ${wrappedCount} 棟`;
+      ctx.font = '700 9.5px system-ui, sans-serif';
+      const pw = ctx.measureText(pill).width + 10;
+      const py = startPt.y - 16;
+      ctx.fillStyle = 'rgba(5, 14, 28, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(startPt.x - pw / 2, py - 8, pw, 16, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#5ef2ff';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = '#a5f3fc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pill, startPt.x, py);
+    }
+
+    // 4. Near-closure pulsing amber snap ring + preview chord
+    const hint = game.lassoCloseHint;
+    if (hint && hint.active) {
+      const snapPulse = 0.5 + Math.sin(game.time * 10) * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y);
+      ctx.lineTo(hint.x, hint.y);
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -game.time * 30;
+      ctx.strokeStyle = `rgba(255, 209, 102, ${0.65 + snapPulse * 0.35})`;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(hint.x, hint.y, 6.5 + snapPulse * 4.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(hint.x, hint.y, 3.0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd166';
+      ctx.fill();
+    }
+
     ctx.restore();
   }
 
@@ -4750,7 +5265,7 @@ class CyberMapRenderer {
         ctx.lineWidth = 2.5;
         ctx.stroke();
 
-        drawCallout(targetB.cx, targetB.cy - targetB.radius * 0.5, '▼ 貼近或繞行這棟大樓救人!', '#ffd166');
+        drawCallout(targetB.cx, targetB.cy - targetB.radius * 0.5, '▼ 貼近、畫線加速或繞圈全救!', '#ffd166');
       }
     } else if (step === 1) {
       // Guide white-dot human chain back to Safe Evacuation Zone!
@@ -5477,8 +5992,8 @@ function updateHud(force = false) {
       dot.classList.toggle('active', i === step);
     });
     if (step === 0) {
-      tutTitle.textContent = '步驟 1：貼近或繞行大樓，救出 10 名市民';
-      tutBody.innerHTML = '用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵自由穿梭街道！貼近發光大樓就會拉出<strong>白色光點人龍</strong>；<strong>繞完整棟大樓一圈</strong>更可秒救全棟！';
+      tutTitle.textContent = '步驟 1：貼近、畫線加速或繞圈全救 10 名市民';
+      tutBody.innerHTML = '用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵穿梭街道！青色<strong>套索軌跡</strong>會隨包圍弧度加快拉人（25% 起即可遠距牽引），大弧可同時框住多棟，繞滿一圈或將軌跡<strong>交會封閉</strong>更能秒救圈內所有大樓！';
       tutTips.hidden = true;
       btnTutLaunch.hidden = true;
       tutProgress.textContent = `人龍進度：${Math.min(10, game.line.length)} / 10 人`;

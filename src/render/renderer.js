@@ -163,6 +163,9 @@ export class CyberMapRenderer {
     // 5. Real Buildings with Directional Sunlight Shadows & Rooftop Details
     this.drawAerialBuildings(ctx, map, game, drewLiveSat, thermal);
 
+    // 5b. Closed-Lasso Region Rescue Polygon Flashes
+    this.drawLassoFlashes(ctx, game);
+
     // 6. Street Labels
     this.drawRoadLabels(ctx, map);
 
@@ -182,6 +185,9 @@ export class CyberMapRenderer {
     // 10. Clickable Rooftop Turret Slots & Built Defense Turrets
     this.drawBuildSlots(ctx, map, game);
     this.drawTowers(ctx, game);
+
+    // 10b. Active Glowing Lasso Trace & Near-Closure Snap Indicator
+    this.drawLassoTrace(ctx, game, thermal);
 
     // 11. THE LAST GUY SIGNATURE: Flowing White-Dot Citizen Chain + Scattered Panicked Dots + Hero!
     this.drawCitizenCrowdAndHero(ctx, game);
@@ -444,6 +450,35 @@ export class CyberMapRenderer {
     ctx.restore();
   }
 
+  drawLassoFlashes(ctx, game) {
+    if (!game.lassoFlashes || game.lassoFlashes.length === 0) return;
+    ctx.save();
+    for (const f of game.lassoFlashes) {
+      if (!f.polygon || f.polygon.length < 3) continue;
+      const alpha = Math.max(0, Math.min(1, f.life / Math.max(0.01, f.maxLife)));
+      ctx.beginPath();
+      f.polygon.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+
+      if (f.buildingsRescued >= 2) {
+        ctx.fillStyle = `rgba(255, 209, 102, ${0.28 * alpha})`;
+        ctx.strokeStyle = `rgba(255, 209, 102, ${0.95 * alpha})`;
+        ctx.lineWidth = 3.2;
+      } else if (f.buildingsRescued === 1) {
+        ctx.fillStyle = `rgba(0, 240, 255, ${0.24 * alpha})`;
+        ctx.strokeStyle = `rgba(0, 240, 255, ${0.92 * alpha})`;
+        ctx.lineWidth = 2.6;
+      } else {
+        ctx.fillStyle = `rgba(148, 210, 255, ${0.08 * alpha})`;
+        ctx.strokeStyle = `rgba(148, 210, 255, ${0.35 * alpha})`;
+        ctx.lineWidth = 1.4;
+      }
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawBuildingCitizenHeat(ctx, map, game, thermal) {
     ctx.save();
     for (const b of map.buildings) {
@@ -467,29 +502,60 @@ export class CyberMapRenderer {
         ctx.fill();
       }
 
-      // Encirclement progress ring + self-explanatory badge when looping around a building!
-      const sweepRatio = Math.min(1, Math.abs(st.sweptAngle) / 4.85);
-      if (sweepRatio > 0.22) {
-        const ringR = b.radius + 5;
-        // Full dashed guide circle so player sees how much of the loop remains
+      // Subtle white dashed extraction tether while actively pulling citizens
+      const isPulling = st.rescueRate > 0;
+      if (isPulling && st.lastExitPt) {
+        ctx.beginPath();
+        ctx.moveTo(st.lastExitPt.x, st.lastExitPt.y);
+        ctx.lineTo(game.hero.x, game.hero.y);
+        ctx.setLineDash([4, 5]);
+        ctx.lineDashOffset = -game.time * 28;
+        ctx.strokeStyle =
+          st.rescueMode === 'partial_wrap'
+            ? 'rgba(255, 255, 255, 0.72)'
+            : 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = st.rescueMode === 'partial_wrap' ? 1.8 : 1.4;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Encirclement progress ring + progressive rescue pill
+      const progress = st.encircleProgress || 0;
+      const ringR = b.radius + 5;
+      const arcColor =
+        progress >= 0.85
+          ? `rgba(255, 209, 102, ${0.72 + Math.sin(game.time * 12) * 0.28})`
+          : progress >= 0.5
+          ? '#5ef2ff'
+          : '#00f0ff';
+
+      if (progress >= 0.14) {
         ctx.beginPath();
         ctx.arc(b.cx, b.cy, ringR, 0, Math.PI * 2);
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.3)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Active glowing cyan progress arc
         ctx.beginPath();
-        ctx.arc(b.cx, b.cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sweepRatio);
-        ctx.strokeStyle = '#00f0ff';
+        ctx.arc(b.cx, b.cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
+        ctx.strokeStyle = arcColor;
         ctx.lineWidth = 3.2;
         ctx.stroke();
+      }
 
-        // Crisp self-explanatory floating pill ("繞圈全救 65%")
-        const pct = Math.min(99, Math.round(sweepRatio * 100));
-        const hint = `繞圈全救 ${pct}%`;
+      if (progress >= 0.14 || isPulling) {
+        const pct = Math.min(99, Math.round(progress * 100));
+        let hint;
+        if (this.cam.zoom < 0.75) {
+          hint = pct > 0 ? `${pct}%` : `×${st.rescueSpeedMult.toFixed(1)}`;
+        } else if (isPulling) {
+          hint = `×${st.rescueSpeedMult.toFixed(1)} · ${pct}%`;
+        } else {
+          hint = `包圍 ${pct}%`;
+        }
+        const pillColor = progress >= 0.85 ? '#ffd166' : isPulling ? '#5ef2ff' : '#00f0ff';
         ctx.font = '700 9.5px system-ui, sans-serif';
         const hw = ctx.measureText(hint).width + 10;
         const hy = b.cy - ringR - 11;
@@ -497,10 +563,10 @@ export class CyberMapRenderer {
         ctx.beginPath();
         ctx.roundRect(b.cx - hw / 2, hy - 8, hw, 16, 4);
         ctx.fill();
-        ctx.strokeStyle = '#00f0ff';
+        ctx.strokeStyle = pillColor;
         ctx.lineWidth = 1.1;
         ctx.stroke();
-        ctx.fillStyle = '#67e8f9';
+        ctx.fillStyle = progress >= 0.85 ? '#ffe699' : '#67e8f9';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(hint, b.cx, hy);
@@ -739,6 +805,109 @@ export class CyberMapRenderer {
         ctx.fill();
       }
     }
+    ctx.restore();
+  }
+
+  drawLassoTrace(ctx, game, thermal) {
+    const path = game.lassoPath;
+    if (!path || path.length < 2) return;
+
+    const h = game.hero;
+    const idleFade =
+      game.lassoIdleTimer > 2.8
+        ? Math.max(0.14, 1 - (game.lassoIdleTimer - 2.8) / (5.0 - 2.8))
+        : 1.0;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 1. Glowing cyan halo along the active lasso trace
+    ctx.beginPath();
+    ctx.moveTo(path[0].x, path[0].y);
+    for (let i = 1; i < path.length; i++) {
+      ctx.lineTo(path[i].x, path[i].y);
+    }
+    ctx.lineTo(h.x, h.y);
+
+    ctx.strokeStyle = `rgba(0, 240, 255, ${(thermal ? 0.34 : 0.22) * idleFade})`;
+    ctx.lineWidth = thermal ? 7.5 : 5.5;
+    ctx.stroke();
+
+    // 2. Animated dashed electric cyan core line
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -game.time * 38;
+    ctx.strokeStyle = `rgba(94, 242, 255, ${0.88 * idleFade})`;
+    ctx.lineWidth = 2.1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. Start-point pulsing beacon (+ multi-building wrap badge if wrapping >= 2 buildings)
+    const startPt = path[0];
+    const pulse = 0.5 + Math.sin(game.time * 5.5) * 0.5;
+    ctx.globalAlpha = idleFade;
+    ctx.beginPath();
+    ctx.arc(startPt.x, startPt.y, 4.5 + pulse * 3.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(startPt.x, startPt.y, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#5ef2ff';
+    ctx.fill();
+
+    let wrappedCount = 0;
+    for (const b of game.map.buildings) {
+      const st = game.buildingStates.get(b.id);
+      if (st && st.citizens > 0 && st.encircleProgress >= 0.14) {
+        wrappedCount++;
+      }
+    }
+    if (wrappedCount >= 2) {
+      const pill = `框住 ${wrappedCount} 棟`;
+      ctx.font = '700 9.5px system-ui, sans-serif';
+      const pw = ctx.measureText(pill).width + 10;
+      const py = startPt.y - 16;
+      ctx.fillStyle = 'rgba(5, 14, 28, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(startPt.x - pw / 2, py - 8, pw, 16, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#5ef2ff';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = '#a5f3fc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pill, startPt.x, py);
+    }
+
+    // 4. Near-closure pulsing amber snap ring + preview chord
+    const hint = game.lassoCloseHint;
+    if (hint && hint.active) {
+      const snapPulse = 0.5 + Math.sin(game.time * 10) * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y);
+      ctx.lineTo(hint.x, hint.y);
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -game.time * 30;
+      ctx.strokeStyle = `rgba(255, 209, 102, ${0.65 + snapPulse * 0.35})`;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(hint.x, hint.y, 6.5 + snapPulse * 4.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(hint.x, hint.y, 3.0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd166';
+      ctx.fill();
+    }
+
     ctx.restore();
   }
 
@@ -1079,7 +1248,7 @@ export class CyberMapRenderer {
         ctx.lineWidth = 2.5;
         ctx.stroke();
 
-        drawCallout(targetB.cx, targetB.cy - targetB.radius * 0.5, '▼ 貼近或繞行這棟大樓救人!', '#ffd166');
+        drawCallout(targetB.cx, targetB.cy - targetB.radius * 0.5, '▼ 貼近、畫線加速或繞圈全救!', '#ffd166');
       }
     } else if (step === 1) {
       // Guide white-dot human chain back to Safe Evacuation Zone!

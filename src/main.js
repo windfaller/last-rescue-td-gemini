@@ -683,8 +683,8 @@ function updateHud(force = false) {
       dot.classList.toggle('active', i === step);
     });
     if (step === 0) {
-      tutTitle.textContent = '步驟 1：貼近或繞行大樓，救出 10 名市民';
-      tutBody.innerHTML = '用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵自由穿梭街道！貼近發光大樓就會拉出<strong>白色光點人龍</strong>；<strong>繞完整棟大樓一圈</strong>更可秒救全棟！';
+      tutTitle.textContent = '步驟 1：貼近、畫線加速或繞圈全救 10 名市民';
+      tutBody.innerHTML = '用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵穿梭街道！青色<strong>套索軌跡</strong>會隨包圍弧度加快拉人（25% 起即可遠距牽引），大弧可同時框住多棟，繞滿一圈或將軌跡<strong>交會封閉</strong>更能秒救圈內所有大樓！';
       tutTips.hidden = true;
       btnTutLaunch.hidden = true;
       tutProgress.textContent = `人龍進度：${Math.min(10, game.line.length)} / 10 人`;

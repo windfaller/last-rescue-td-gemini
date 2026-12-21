@@ -14,7 +14,23 @@ import { sfx } from '../audio/sfx.js';
 const MAX_LINE_CITIZENS = 360;
 const TRAIL_STEP_METERS = 2.0;
 
-function pointInPolygon(px, py, pts) {
+const LASSO_STEP_METERS = 3.5;
+const MAX_LASSO_LENGTH = 1150;
+const MAX_LASSO_POINTS = 340;
+const LASSO_IDLE_FADE_SEC = 2.8;
+const LASSO_IDLE_RESET_SEC = 5.0;
+const LASSO_NEAR_CLOSE_DIST = 42;
+const MIN_CLOSE_SEGMENT_GAP = 3;
+const MIN_CLOSE_POLYGON_AREA = 1800;
+const MIN_CLOSE_POLYGON_SPAN = 22;
+const ENCIRCLE_FULL_ANGLE = 4.85;
+const WRAP_TRACK_MARGIN = 260;
+const BASE_LURE_RATE = 6.0;
+const PARTIAL_PULL_MIN_PROGRESS = 0.25;
+const MAX_WRAP_PULL_RADIUS = 240;
+const MAX_LURE_RATE = 28.0;
+
+export function pointInPolygon(px, py, pts) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const xi = pts[i].x, yi = pts[i].y;
@@ -23,6 +39,63 @@ function pointInPolygon(px, py, pts) {
     if (intersect) inside = !inside;
   }
   return inside;
+}
+
+export function segmentIntersection(a, b, c, d) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const cdx = d.x - c.x;
+  const cdy = d.y - c.y;
+  const denom = abx * cdy - aby * cdx;
+  if (Math.abs(denom) < 1e-9) return null;
+  const acx = c.x - a.x;
+  const acy = c.y - a.y;
+  const t = (acx * cdy - acy * cdx) / denom;
+  const u = (acx * aby - acy * abx) / denom;
+  if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+    return {
+      x: a.x + t * abx,
+      y: a.y + t * aby,
+      t,
+      u,
+    };
+  }
+  return null;
+}
+
+export function lassoPolygonArea(pts) {
+  if (!pts || pts.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+export function lassoPolygonBounds(pts) {
+  if (!pts || pts.length === 0) {
+    return { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 0, height: 0 };
+  }
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
 }
 
 function closestPointOnSegment(px, py, ax, ay, bx, by) {
@@ -129,6 +202,11 @@ export class StreetViperGame {
         lureAccum: 0,
         lastAngle: null,
         sweptAngle: 0,
+        encircleProgress: 0,
+        rescueSpeedMult: 1.0,
+        rescueRate: 0,
+        rescueMode: 'none',
+        lastExitPt: null,
         encircledFlash: 0,
         refillTimer: 22 + Math.random() * 18,
       });
@@ -180,6 +258,14 @@ export class StreetViperGame {
       evacBatchCount: 0,
       evacBatchCash: 0,
     };
+
+    // Independent Rescue & Encirclement Lasso State
+    this.lassoPath = [{ x: hq.x, y: hq.y - 20, cumDist: 0 }];
+    this.lassoTotalDist = 0;
+    this.lassoSpan = 0;
+    this.lassoIdleTimer = 0;
+    this.lassoCloseHint = null;
+    this.lassoFlashes = [];
 
     // Spawn 2 iconic patrolling Giant Red-Glowing Monsters right away (signature Last Guy tension!)
     this.spawnInitialPatrolMonsters();
@@ -621,9 +707,265 @@ export class StreetViperGame {
     return true;
   }
 
+  resetLasso(resetBuildings = true) {
+    const hx = this.hero ? this.hero.x : this.map.hqNode.x;
+    const hy = this.hero ? this.hero.y : this.map.hqNode.y - 20;
+    this.lassoPath = [{ x: hx, y: hy, cumDist: 0 }];
+    this.lassoTotalDist = 0;
+    this.lassoSpan = 0;
+    this.lassoIdleTimer = 0;
+    this.lassoCloseHint = null;
+
+    if (resetBuildings) {
+      for (const st of this.buildingStates.values()) {
+        st.lastAngle = null;
+        st.sweptAngle = 0;
+        st.encircleProgress = 0;
+        st.rescueSpeedMult = 1.0;
+        st.rescueRate = 0;
+        st.rescueMode = 'none';
+        st.lastExitPt = null;
+      }
+    }
+  }
+
+  recomputeBuildingWinding() {
+    for (const b of this.map.buildings) {
+      const st = this.buildingStates.get(b.id);
+      if (!st) continue;
+      st.sweptAngle = 0;
+      st.encircleProgress = 0;
+      st.lastAngle = null;
+
+      if (st.citizens <= 0 || !this.lassoPath || this.lassoPath.length < 2) continue;
+      const trackR = b.radius + WRAP_TRACK_MARGIN;
+      for (let k = 0; k < this.lassoPath.length; k++) {
+        const pt = this.lassoPath[k];
+        if (Math.hypot(pt.x - b.cx, pt.y - b.cy) <= trackR) {
+          const ang = Math.atan2(pt.y - b.cy, pt.x - b.cx);
+          if (st.lastAngle !== null) {
+            const delta = normalizeAngleDelta(ang - st.lastAngle);
+            if (Math.abs(delta) < 1.2) {
+              st.sweptAngle += delta;
+            }
+          }
+          st.lastAngle = ang;
+        } else {
+          st.lastAngle = null;
+        }
+      }
+      st.encircleProgress = Math.min(1, Math.abs(st.sweptAngle) / ENCIRCLE_FULL_ANGLE);
+    }
+  }
+
+  pruneLassoPath() {
+    if (!this.lassoPath || this.lassoPath.length <= 2) return false;
+    let pruned = false;
+    while (
+      this.lassoPath.length > 2 &&
+      (this.lassoPath.length > MAX_LASSO_POINTS ||
+        this.lassoTotalDist - this.lassoPath[0].cumDist > MAX_LASSO_LENGTH)
+    ) {
+      this.lassoPath.shift();
+      pruned = true;
+    }
+    if (pruned) {
+      this.recomputeBuildingWinding();
+    }
+    return pruned;
+  }
+
+  processLassoMove(prevPt, currPt) {
+    if (!this.lassoPath || this.lassoPath.length === 0) {
+      this.lassoPath = [{ x: prevPt.x, y: prevPt.y, cumDist: 0 }];
+      this.lassoTotalDist = 0;
+    }
+
+    const segLen = Math.hypot(currPt.x - prevPt.x, currPt.y - prevPt.y);
+    if (segLen < 1e-6) return { closed: false };
+
+    const m = this.lassoPath.length;
+    for (let i = m - MIN_CLOSE_SEGMENT_GAP; i >= 0; i--) {
+      const p1 = this.lassoPath[i];
+      const p2 = this.lassoPath[i + 1];
+      if (!p1 || !p2) continue;
+      const hit = segmentIntersection(prevPt, currPt, p1, p2);
+      if (hit) {
+        const polygon = [{ x: hit.x, y: hit.y }, ...this.lassoPath.slice(i + 1)];
+        if (polygon.length >= 3) {
+          const area = lassoPolygonArea(polygon);
+          const bbox = lassoPolygonBounds(polygon);
+          if (area >= MIN_CLOSE_POLYGON_AREA && Math.min(bbox.width, bbox.height) >= MIN_CLOSE_POLYGON_SPAN) {
+            this.triggerClosedRegionRescue(polygon, area, bbox);
+            return { closed: true, area, polygon };
+          }
+        }
+      }
+    }
+
+    this.lassoTotalDist += segLen;
+    this.lassoPath.push({ x: currPt.x, y: currPt.y, cumDist: this.lassoTotalDist });
+
+    for (const b of this.map.buildings) {
+      const st = this.buildingStates.get(b.id);
+      if (!st || st.citizens <= 0) continue;
+      const trackR = b.radius + WRAP_TRACK_MARGIN;
+      if (Math.hypot(currPt.x - b.cx, currPt.y - b.cy) <= trackR) {
+        if (st.lastAngle === null && Math.hypot(prevPt.x - b.cx, prevPt.y - b.cy) <= trackR) {
+          st.lastAngle = Math.atan2(prevPt.y - b.cy, prevPt.x - b.cx);
+        }
+        const ang = Math.atan2(currPt.y - b.cy, currPt.x - b.cx);
+        if (st.lastAngle !== null) {
+          const delta = normalizeAngleDelta(ang - st.lastAngle);
+          if (Math.abs(delta) < 1.2) {
+            st.sweptAngle += delta;
+          }
+        }
+        st.lastAngle = ang;
+        st.encircleProgress = Math.min(1, Math.abs(st.sweptAngle) / ENCIRCLE_FULL_ANGLE);
+      } else {
+        st.lastAngle = null;
+      }
+    }
+
+    this.pruneLassoPath();
+
+    const pathBounds = lassoPolygonBounds(this.lassoPath);
+    this.lassoSpan = Math.hypot(pathBounds.width, pathBounds.height);
+
+    let bestHint = null;
+    const len = this.lassoPath.length;
+    if (len >= MIN_CLOSE_SEGMENT_GAP + 2) {
+      for (let i = len - MIN_CLOSE_SEGMENT_GAP - 1; i >= 0; i--) {
+        const p1 = this.lassoPath[i];
+        const p2 = this.lassoPath[i + 1];
+        const snap = closestPointOnSegment(currPt.x, currPt.y, p1.x, p1.y, p2.x, p2.y);
+        if (snap.dist <= LASSO_NEAR_CLOSE_DIST && snap.dist > 1) {
+          const candPoly = [{ x: snap.x, y: snap.y }, ...this.lassoPath.slice(i + 1)];
+          if (candPoly.length >= 3) {
+            const area = lassoPolygonArea(candPoly);
+            const bbox = lassoPolygonBounds(candPoly);
+            if (area >= MIN_CLOSE_POLYGON_AREA && Math.min(bbox.width, bbox.height) >= MIN_CLOSE_POLYGON_SPAN) {
+              if (!bestHint || snap.dist < bestHint.dist) {
+                bestHint = { active: true, x: snap.x, y: snap.y, dist: snap.dist, area };
+              }
+            }
+          }
+        }
+      }
+    }
+    this.lassoCloseHint = bestHint;
+
+    return { closed: false };
+  }
+
+  rescueBuildingAll(b, st, source = 'winding') {
+    if (!st || st.citizens <= 0) return 0;
+    const room = Math.max(0, MAX_LINE_CITIZENS - this.line.length);
+    if (room <= 0) {
+      if (source === 'winding') {
+        this.addFloatText(b.cx, b.cy - 12, `人龍已滿 (${MAX_LINE_CITIZENS}人)！先回安全區撤離`, '#ffd166');
+      }
+      return 0;
+    }
+
+    const rescuedNow = Math.min(st.citizens, room);
+    st.citizens -= rescuedNow;
+    st.lureAccum = 0;
+    st.sweptAngle = 0;
+    st.encircleProgress = 0;
+    st.lastAngle = null;
+    st.rescueRate = 0;
+    st.rescueMode = 'none';
+    st.rescueSpeedMult = 1.0;
+    st.lastExitPt = null;
+    st.encircledFlash = 1.2;
+
+    this.encirclements += 1;
+    this.score += rescuedNow * (source === 'closed_loop' ? 18 : 15);
+
+    for (let k = 0; k < rescuedNow; k++) {
+      const a = (k / Math.max(1, rescuedNow)) * Math.PI * 2;
+      const px = b.cx + Math.cos(a) * (b.radius + 4);
+      const py = b.cy + Math.sin(a) * (b.radius + 4);
+      this.addCitizenToLine(px, py);
+    }
+
+    this.spawnBurstParticles(b.cx, b.cy, source === 'closed_loop' ? '#ffd166' : '#ffffff', 18, 85);
+
+    if (source === 'winding') {
+      sfx.blockSurge();
+      this.screenShake = Math.max(this.screenShake, 5);
+      const remMsg = st.citizens > 0 ? ` (剩 ${st.citizens} 人)` : '';
+      this.addFloatText(b.cx, b.cy - 12, `⚡ 包圍救援！全棟 ${rescuedNow} 人加入人龍！${remMsg}`, '#00f0ff');
+      this.showToast(`⚡ 包圍成功！${b.name || '大樓'} ${rescuedNow} 人加入人龍`, 'success', 2.4);
+    }
+
+    return rescuedNow;
+  }
+
+  triggerClosedRegionRescue(polygon, area, bbox) {
+    let buildingsRescued = 0;
+    let totalRescuedNow = 0;
+
+    for (const b of this.map.buildings) {
+      const st = this.buildingStates.get(b.id);
+      if (!st || st.citizens <= 0) continue;
+      if (pointInPolygon(b.cx, b.cy, polygon)) {
+        const count = this.rescueBuildingAll(b, st, 'closed_loop');
+        if (count > 0) {
+          buildingsRescued += 1;
+          totalRescuedNow += count;
+        }
+      }
+    }
+
+    const cx = (bbox.minX + bbox.maxX) / 2;
+    const cy = (bbox.minY + bbox.maxY) / 2;
+
+    this.lassoFlashes.push({
+      polygon: polygon.map((p) => ({ x: p.x, y: p.y })),
+      buildingsRescued,
+      citizensRescued: totalRescuedNow,
+      area,
+      life: buildingsRescued > 0 ? 0.95 : 0.45,
+      maxLife: buildingsRescued > 0 ? 0.95 : 0.45,
+    });
+
+    if (buildingsRescued >= 2) {
+      sfx.blockSurge();
+      sfx.bank(Math.min(4, buildingsRescued));
+      this.screenShake = Math.max(this.screenShake, 7.5);
+      this.addFloatText(cx, cy - 14, `✦ 封閉套索連救 ${buildingsRescued} 棟！+${totalRescuedNow} 人！`, '#ffd166');
+      this.showToast(`✦ 封閉套索連救 ${buildingsRescued} 棟大樓，共 ${totalRescuedNow} 人一次入列！`, 'success', 2.8);
+    } else if (buildingsRescued === 1) {
+      sfx.blockSurge();
+      this.screenShake = Math.max(this.screenShake, 5.5);
+      this.addFloatText(cx, cy - 14, `⚡ 套索封閉秒救！+${totalRescuedNow} 人加入人龍`, '#00f0ff');
+      this.showToast(`⚡ 套索封閉成功！全棟 ${totalRescuedNow} 人加入人龍`, 'success', 2.4);
+    }
+
+    this.resetLasso(true);
+  }
+
   updateBuildingsAndRescue(dt) {
     const h = this.hero;
-    const heroMoving = Math.hypot(h.vx, h.vy) > 10;
+    const lastPt = this.lassoPath[this.lassoPath.length - 1];
+    const stepDist = lastPt ? Math.hypot(h.x - lastPt.x, h.y - lastPt.y) : Infinity;
+
+    if (stepDist >= LASSO_STEP_METERS) {
+      this.lassoIdleTimer = 0;
+      this.processLassoMove(lastPt || { x: h.x, y: h.y }, { x: h.x, y: h.y });
+    } else if (this.lassoPath.length > 1) {
+      this.lassoIdleTimer += dt;
+      if (this.lassoIdleTimer >= LASSO_IDLE_RESET_SEC) {
+        this.resetLasso(true);
+      }
+    } else {
+      this.lassoIdleTimer = 0;
+    }
+
+    const loopSpanBonus = Math.min(0.8, (this.lassoSpan / 280) * 0.8);
 
     for (const b of this.map.buildings) {
       const st = this.buildingStates.get(b.id);
@@ -642,55 +984,27 @@ export class StreetViperGame {
       if (st.citizens <= 0) {
         st.lastAngle = null;
         st.sweptAngle = 0;
+        st.encircleProgress = 0;
+        st.rescueRate = 0;
+        st.rescueMode = 'none';
+        st.rescueSpeedMult = 1.0;
+        st.lastExitPt = null;
         continue;
       }
 
-      const distToCenter = Math.hypot(h.x - b.cx, h.y - b.cy);
-
-      // 1. Building Encirclement Detector (Signature The Last Guy mechanic!)
-      if (distToCenter <= b.radius + 46) {
-        const ang = Math.atan2(h.y - b.cy, h.x - b.cx);
-        if (st.lastAngle !== null && heroMoving) {
-          const delta = normalizeAngleDelta(ang - st.lastAngle);
-          if (Math.abs(delta) < 1.2) {
-            st.sweptAngle += delta;
-          }
-        }
-        st.lastAngle = ang;
-
-        // Completed ~280° encirclement around building -> MASS RESCUE BURST!
-        if (Math.abs(st.sweptAngle) >= 4.85) {
-          const rescuedNow = st.citizens;
-          st.citizens = 0;
-          st.sweptAngle = 0;
-          st.lastAngle = null;
-          st.encircledFlash = 1.2;
-          this.encirclements += 1;
-          this.score += rescuedNow * 15;
-          sfx.blockSurge();
-          this.screenShake = Math.max(this.screenShake, 5);
-
-          for (let k = 0; k < rescuedNow; k++) {
-            const a = (k / Math.max(1, rescuedNow)) * Math.PI * 2;
-            const px = b.cx + Math.cos(a) * (b.radius + 4);
-            const py = b.cy + Math.sin(a) * (b.radius + 4);
-            this.addCitizenToLine(px, py);
-          }
-          this.spawnBurstParticles(b.cx, b.cy, '#ffffff', 18, 85);
-          this.addFloatText(b.cx, b.cy - 12, `⚡ 包圍救援！全棟 ${rescuedNow} 人加入人龍！`, '#00f0ff');
-          this.showToast(`⚡ 包圍成功！${b.name || '大樓'} 全棟 ${rescuedNow} 人加入人龍`, 'success', 2.4);
-          continue;
-        }
-      } else {
-        st.lastAngle = null;
-        st.sweptAngle *= Math.max(0, 1 - dt * 1.4);
+      // 1. Full winding completion (keeps lassoPath intact so wide arcs can keep wrapping other buildings)
+      if (st.encircleProgress >= 1.0) {
+        this.rescueBuildingAll(b, st, 'winding');
+        if (st.citizens <= 0) continue;
       }
 
-      // 2. Proximity Sidewalk Lure (citizens stream out when hero walks closely beside building!)
-      if (distToCenter <= b.radius + 22) {
-        // Confirm exact closest edge distance so narrow streets feel great
-        let edgeDist = Infinity;
-        let exitPt = { x: h.x, y: h.y };
+      // 2. Progressive rescue speed (proximity lure + partial-wrap remote pull)
+      const distToCenter = Math.hypot(h.x - b.cx, h.y - b.cy);
+      const maxPullDist = b.radius + Math.min(MAX_WRAP_PULL_RADIUS, Math.max(95, this.lassoSpan * 0.55));
+      let edgeDist = Infinity;
+      let exitPt = null;
+
+      if (distToCenter <= Math.max(b.radius + 24, maxPullDist)) {
         for (let i = 0; i < b.points.length; i++) {
           const p1 = b.points[i];
           const p2 = b.points[(i + 1) % b.points.length];
@@ -700,18 +1014,45 @@ export class StreetViperGame {
             exitPt = res;
           }
         }
-        if (edgeDist <= 18) {
-          st.lureAccum += dt * 7.5;
-          while (st.lureAccum >= 1 && st.citizens > 0) {
-            st.lureAccum -= 1;
-            if (this.addCitizenToLine(exitPt.x, exitPt.y)) {
-              st.citizens -= 1;
-              if (this.line.length % 3 === 1) sfx.pickup(Math.min(10, Math.floor(this.line.length / 8)));
-            } else {
-              break;
-            }
+      }
+
+      let rate = 0;
+      let mult = 1 + st.encircleProgress * 3.0 + loopSpanBonus;
+      let mode = 'none';
+
+      if (edgeDist <= 18) {
+        rate = Math.min(MAX_LURE_RATE, BASE_LURE_RATE * mult);
+        mode = 'proximity';
+      } else if (
+        st.encircleProgress >= PARTIAL_PULL_MIN_PROGRESS &&
+        distToCenter <= maxPullDist
+      ) {
+        rate = Math.min(
+          MAX_LURE_RATE,
+          1.6 + Math.pow(st.encircleProgress, 1.4) * 14.0 * (1 + loopSpanBonus * 0.5)
+        );
+        mult = rate / BASE_LURE_RATE;
+        mode = 'partial_wrap';
+      }
+
+      st.rescueRate = rate;
+      st.rescueSpeedMult = mult;
+      st.rescueMode = mode;
+
+      if (rate > 0 && exitPt) {
+        st.lastExitPt = { x: exitPt.x, y: exitPt.y };
+        st.lureAccum += dt * rate;
+        while (st.lureAccum >= 1 && st.citizens > 0) {
+          st.lureAccum -= 1;
+          if (this.addCitizenToLine(st.lastExitPt.x, st.lastExitPt.y)) {
+            st.citizens -= 1;
+            if (this.line.length % 3 === 1) sfx.pickup(Math.min(10, Math.floor(this.line.length / 8)));
+          } else {
+            break;
           }
         }
+      } else {
+        st.lastExitPt = null;
       }
     }
   }
@@ -974,6 +1315,7 @@ export class StreetViperGame {
         );
         h.x = pushed.x;
         h.y = pushed.y;
+        this.resetLasso(true);
         if (this.line.length > 0) {
           this.cutLineAt(Math.max(0, this.line.length - Math.min(12, this.line.length)), m);
         } else {
@@ -1239,6 +1581,10 @@ export class StreetViperGame {
       f.y -= dt * 22;
       f.life -= dt;
       if (f.life <= 0) this.floatTexts.splice(i, 1);
+    }
+    for (let i = this.lassoFlashes.length - 1; i >= 0; i--) {
+      this.lassoFlashes[i].life -= dt;
+      if (this.lassoFlashes[i].life <= 0) this.lassoFlashes.splice(i, 1);
     }
   }
 }
